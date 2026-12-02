@@ -120,7 +120,6 @@ dnf:
     - ibus-libpinyin
     - ibus-typing-booster
     - anthy
-    - fedora-third-party
     - setroubleshoot
     - setroubleshoot-plugins
     - setroubleshoot-server

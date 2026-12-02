@@ -111,7 +111,6 @@ dnf:
     - kernel-devel*
     - kernel-modules*
     - initial-setup*
-    - fedora-third-party
     - setroubleshoot
     - setroubleshoot-plugins
     - setroubleshoot-server
