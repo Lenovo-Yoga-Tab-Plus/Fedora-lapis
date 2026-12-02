@@ -1,4 +1,4 @@
-FROM fedora:44
+FROM fedora:45
 
 RUN dnf install -y \
     git wget rsync zip unzip \
@@ -10,7 +10,7 @@ RUN dnf install -y \
     && dnf clean all
 
 RUN dnf install -y --nogpgcheck \
-    --repofrompath 'terra,https://repos.fyralabs.com/terra44' \
+    --repofrompath 'terra,https://repos.fyralabs.com/terra45' \
     terra-release terra-gpg-keys && \
     dnf install -y katsu && \
     dnf clean all

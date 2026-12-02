@@ -1,6 +1,6 @@
 # Fedora for the Lenovo Yoga Tab Plus (lapis)
 
-Fedora 44 image builder for the Lenovo Yoga Tab Plus (TB520FU, codename lapis). Katsu builds a disk image, then the post-process step splits it into the fastboot images this tablet already uses.
+Fedora 45 image builder for the Lenovo Yoga Tab Plus (TB520FU, codename lapis). Katsu builds a disk image, then the post-process step splits it into the fastboot images this tablet already uses.
 
 Device packages come from the sibling `lapis-pkgs` repository.
 
@@ -40,7 +40,7 @@ make plasma
 make image
 ```
 
-`make image` builds both desktops. The builder container is Fedora 44 and installs Katsu from Terra.
+`make image` builds both desktops. The builder container is Fedora 45 and installs Katsu from Terra.
 
 ## First boot
 

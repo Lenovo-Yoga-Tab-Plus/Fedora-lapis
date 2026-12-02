@@ -1,10 +1,10 @@
 builder: dnf
-distro: Fedora Plasma 44 (Lenovo Yoga Tab Plus)
+distro: Fedora Plasma 45 (Lenovo Yoga Tab Plus)
 
 import:
   - lapis.yaml
 
-out_file: fedora-plasma-44-lapis.raw
+out_file: fedora-plasma-45-lapis.raw
 
 bootloader: grub
 
@@ -37,7 +37,7 @@ scripts:
       file: lapis-default-target.sh
 
 dnf:
-  releasever: 44
+  releasever: 45
   exec: dnf5
   arch: aarch64
   repodir: repodir/
@@ -121,8 +121,6 @@ dnf:
     - ibus-typing-booster
     - anthy
     - fedora-third-party
-    - fedora-flathub-remote
-    - fedora-workstation-repositories
     - setroubleshoot
     - setroubleshoot-plugins
     - setroubleshoot-server

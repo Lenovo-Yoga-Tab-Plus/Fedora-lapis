@@ -1,10 +1,10 @@
 builder: dnf
-distro: Fedora GNOME 44 (Lenovo Yoga Tab Plus)
+distro: Fedora GNOME 45 (Lenovo Yoga Tab Plus)
 
 import:
   - lapis.yaml
 
-out_file: fedora-gnome-44-lapis.raw
+out_file: fedora-gnome-45-lapis.raw
 
 bootloader: grub
 
@@ -37,7 +37,7 @@ scripts:
       file: lapis-default-target.sh
 
 dnf:
-  releasever: 44
+  releasever: 45
   exec: dnf5
   arch: aarch64
   repodir: repodir/
@@ -112,8 +112,6 @@ dnf:
     - kernel-modules*
     - initial-setup*
     - fedora-third-party
-    - fedora-flathub-remote
-    - fedora-workstation-repositories
     - setroubleshoot
     - setroubleshoot-plugins
     - setroubleshoot-server

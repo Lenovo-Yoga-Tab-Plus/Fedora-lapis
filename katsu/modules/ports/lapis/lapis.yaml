@@ -1,7 +1,7 @@
 builder: dnf
 
 dnf:
-  releasever: 44
+  releasever: 45
   exec: dnf5
   repodir: repodir/
   options:
@@ -32,7 +32,7 @@ dnf:
     - libcamera
     - libcamera-ipa
     - libcamera-tools
-    - gstreamer1-plugin-libcamera
+    - libcamera-gstreamer
 
     # Sensors
     - hexagonrpc
