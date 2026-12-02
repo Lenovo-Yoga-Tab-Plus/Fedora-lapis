@@ -14,8 +14,12 @@ systemctl enable sshd NetworkManager bluetooth systemd-resolved systemd-timesync
 mkdir -p /etc/NetworkManager/conf.d
 rm -f /etc/NetworkManager/conf.d/wifi-iwd.conf
 cat > /etc/NetworkManager/conf.d/wifi.conf <<'EOF'
+[connection]
+wifi.cloned-mac-address=preserve
+
 [device]
 wifi.backend=wpa_supplicant
+wifi.scan-rand-mac-address=no
 EOF
 
 systemctl enable tuned tuned-ppd
