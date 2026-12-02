@@ -1,0 +1,5 @@
+[lapis-pkgs]
+name=Lapis Packages for the Lenovo Yoga Tab Plus
+baseurl=https://lenovo-yoga-tab-plus.github.io/lapis-pkgs/repo/ultramarine/
+enabled=1
+skip_if_unavailable=True

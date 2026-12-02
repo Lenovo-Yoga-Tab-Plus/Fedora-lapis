@@ -1,0 +1,7 @@
+.git
+output/
+katsu-work/
+*.raw
+*.zip
+*.iso
+*.rpm

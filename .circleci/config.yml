@@ -1,0 +1,73 @@
+version: 2.1
+
+parameters:
+  build_gnome:
+    type: boolean
+    default: true
+  build_plasma:
+    type: boolean
+    default: true
+
+jobs:
+  build_image:
+    machine:
+      image: ubuntu-2204:current
+    resource_class: arm.large
+    working_directory: ~/project
+    steps:
+      - checkout
+      - run:
+          name: Show runner details
+          command: |
+            uname -a
+            docker version
+      - run:
+          name: Build Fedora builder image
+          no_output_timeout: 30m
+          command: docker build -t fedora-lapis-builder .
+      - when:
+          condition: << pipeline.parameters.build_gnome >>
+          steps:
+            - run:
+                name: Build Fedora GNOME image
+                no_output_timeout: 180m
+                command: |
+                  mkdir -p output
+                  docker run --rm --privileged \
+                    -v "$PWD/output:/build/output" \
+                    -v /dev:/dev \
+                    -e "BUILD_GIT_REV=${CIRCLE_SHA1}" \
+                    -e "BUILD_VARIANTS=gnome" \
+                    fedora-lapis-builder
+      - when:
+          condition: << pipeline.parameters.build_plasma >>
+          steps:
+            - run:
+                name: Build Fedora Plasma image
+                no_output_timeout: 180m
+                command: |
+                  mkdir -p output
+                  docker run --rm --privileged \
+                    -v "$PWD/output:/build/output" \
+                    -v /dev:/dev \
+                    -e "BUILD_GIT_REV=${CIRCLE_SHA1}" \
+                    -e "BUILD_VARIANTS=plasma" \
+                    fedora-lapis-builder
+      - run:
+          name: Summarize build artifacts
+          command: |
+            echo "Generated images:"
+            ls -lh output/ 2>/dev/null || true
+            for zip in output/*.zip; do
+              [ -f "$zip" ] || continue
+              echo
+              echo "=== $zip ==="
+              unzip -l "$zip" | tail -n +4 | head -n -2
+            done
+      - store_artifacts:
+          path: output
+
+workflows:
+  build:
+    jobs:
+      - build_image

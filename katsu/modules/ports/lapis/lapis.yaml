@@ -1,0 +1,57 @@
+builder: dnf
+
+dnf:
+  releasever: 44
+  exec: dnf5
+  repodir: repodir/
+  options:
+    - --nogpgcheck
+  packages:
+    # Lapis kernel and firmware
+    - kernel-lapis
+    - kernel-lapis-modules
+    - lenovo-lapis-firmware
+    - linux-firmware
+    - qcom-firmware
+    - atheros-firmware
+
+    # Boot and system
+    - lapis-dracut
+    - lapis-grub-config
+    - lapis-metapkg
+    - lapis-configs
+    - lapis-utils
+    - lapis-fingerprint
+    - fprintd
+    - fprintd-pam
+
+    # Audio and camera
+    - alsa-ucm
+    - alsa-ucm-conf-sm8650
+    - lapis-sound-conf
+    - libcamera
+    - libcamera-ipa
+    - libcamera-tools
+    - gstreamer1-plugin-libcamera
+
+    # Sensors
+    - hexagonrpc
+    - qrtr
+    - iio-sensor-proxy
+
+    # GPU, display, wireless
+    - mesa-dri-drivers
+    - mesa-vulkan-drivers
+    - libglvnd-glx
+    - wireless-regdb
+    - bluez
+
+    # Power management
+    - tuned
+    - tuned-ppd
+
+  exclude:
+    - kernel
+    - kernel-core
+    - kernel-devel*
+    - kernel-modules*

@@ -1,0 +1,150 @@
+builder: dnf
+distro: Fedora Plasma 44 (Lenovo Yoga Tab Plus)
+
+import:
+  - lapis.yaml
+
+out_file: fedora-plasma-44-lapis.raw
+
+bootloader: grub
+
+kernel_cmdline: "mem_sleep_default=s2idle"
+
+scripts:
+  post:
+    - id: grub
+      name: Set up GRUB for lapis
+      file: lapis-grub-setup.sh
+    - id: lapis-dnf-repo
+      priority: 45
+      name: Install lapis DNF repository
+      file: lapis-dnf-repo.sh
+    - id: lapis-services
+      priority: 50
+      name: Enable lapis services
+      file: lapis-services-plasma.sh
+    - id: lapis-firstboot
+      priority: 55
+      name: Install first-boot setup wizard
+      file: lapis-firstboot-install.sh
+    - id: lapis-validate
+      priority: 58
+      name: Validate lapis hardware payloads
+      file: lapis-validate-hardware.sh
+    - id: default-target
+      priority: 60
+      name: Set default target to graphical
+      file: lapis-default-target.sh
+
+dnf:
+  releasever: 44
+  exec: dnf5
+  arch: aarch64
+  repodir: repodir/
+  options:
+    - --setopt=cachedir=/var/cache/dnf
+    - --nogpgcheck
+    - --setopt=keepcache=True
+    - --setopt=tsflags=
+    - --setopt=max_parallel_downloads=20
+    - --setopt=install_weak_deps=True
+    - --allowerasing
+    - --skip-unavailable
+    - --nobest
+  packages:
+    # Base system
+    - filesystem
+    - setup
+    - glibc
+    - glibc-common
+    - dnf
+    - dnf5
+    - rpm
+    - systemd
+    - dracut
+    - dracut-config-generic
+    - dracut-tools
+    - NetworkManager
+    - "@core"
+    - "@standard"
+    - "@hardware-support"
+    - fedora-repos
+    - efibootmgr
+    - sudo
+    - passwd
+    - util-linux
+    - coreutils
+    - bash
+    - nano
+    - plymouth
+    - plymouth-system-theme
+    - plymouth-theme-spinner
+    - fedora-release
+    - fedora-release-identity-kde
+    - terra-release
+
+    # RPM Fusion
+    - rpmfusion-free-release
+    - rpmfusion-nonfree-release
+
+    # aarch64 boot
+    - grub2-efi-aa64
+    - grub2-efi-aa64-modules
+    - shim-aa64
+    - grub2-tools
+
+    # Fedora Plasma desktop
+    - "@kde-desktop"
+    - "@libreoffice"
+
+    # Lapis extras
+    - iwd
+    - kdialog
+    - openssh-server
+    - systemd-resolved
+
+  exclude:
+    - generic-release*
+    - kernel
+    - kernel-core
+    - kernel-debug*
+    - kernel-devel*
+    - kernel-modules*
+    - initial-setup*
+    - ibus
+    - ibus-mozc
+    - ibus-anthy
+    - ibus-qt
+    - ibus-m17n
+    - ibus-hangul
+    - ibus-libpinyin
+    - ibus-typing-booster
+    - anthy
+    - fedora-third-party
+    - fedora-flathub-remote
+    - fedora-workstation-repositories
+    - setroubleshoot
+    - setroubleshoot-plugins
+    - setroubleshoot-server
+
+disk:
+  size: 16GiB
+  partitions:
+    - label: EFI
+      type: esp
+      size: 512MiB
+      filesystem: efi
+      mountpoint: /boot/efi
+
+    - label: boot
+      type: xbootldr
+      size: 1GiB
+      filesystem: ext4
+      mountpoint: /boot
+
+    - label: root
+      flags:
+        - grow-fs
+      type: root
+      filesystem: ext4
+      mountpoint: /
