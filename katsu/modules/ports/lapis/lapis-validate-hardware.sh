@@ -35,6 +35,13 @@ if ! grep -q '/var/lib/lapis-ssc/root' /usr/lib/systemd/system/hexagonrpcd-adsp-
     echo "hexagonrpcd is not the lapis sensor service." >&2
     exit 1
 fi
+assert_file /var/lib/lapis-ssc/root/sensors/sns_reg.conf
+assert_file /var/lib/lapis-ssc/root/dsp/adsp/sns_tppe.so
+assert_file /var/lib/lapis-ssc/root/sensors/persist/registry/sns_reg_version
+if [ ! -d /var/lib/lapis-ssc/root/sensors/config ]; then
+    echo "SSC sensor config directory is missing" >&2
+    exit 1
+fi
 
 echo "Validating lapis firmware..."
 assert_firmware /usr/lib/firmware/qcom/sm8650/lenovo/tb520fu/adsp.mbn
@@ -43,6 +50,8 @@ assert_firmware /usr/lib/firmware/ath12k/WCN7850/hw2.0/tb520fu/amss.bin
 assert_firmware /usr/lib/firmware/ath12k/WCN7850/hw2.0/tb520fu/m3.bin
 assert_firmware /usr/lib/firmware/ath12k/WCN7850/hw2.0/tb520fu/regdb.bin
 assert_firmware /usr/lib/firmware/ath12k/WCN7850/hw2.0/board.bin
+assert_firmware /usr/lib/firmware/novatek/novatek_ts_tianma_fw.bin
+assert_firmware /usr/lib/firmware/novatek/novatek_ts_boe_fw.bin
 
 if [ -f /etc/gdm/custom.conf ]; then
     echo "Validating GNOME initial setup..."

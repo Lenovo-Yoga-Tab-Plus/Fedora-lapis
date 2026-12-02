@@ -27,7 +27,7 @@ fi
     for dtb_rel in "${dtb_rels[@]}"; do
         dtb_name="$(basename "$dtb_rel" .dtb)"
         case "$dtb_name" in
-            sm8650-lenovo-tb520fu) title="Tianma" ;;
+            sm8650-lenovo-tb520fu) title="NT36532" ;;
             sm8650-lenovo-tb520fu-simplefb) title="SimpleFB" ;;
             sm8650-lenovo-tb520fu-kms) title="KMS" ;;
             *) title="$dtb_name" ;;
