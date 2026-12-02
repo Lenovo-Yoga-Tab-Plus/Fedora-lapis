@@ -83,6 +83,14 @@ grep -q mem_sleep_default=s2idle /etc/cmdline || {
     echo "Kernel cmdline is missing mem_sleep_default=s2idle" >&2
     exit 1
 }
+grep -q plymouth.force-scale=2 /etc/cmdline || {
+    echo "Kernel cmdline is missing plymouth.force-scale=2" >&2
+    exit 1
+}
+grep -q '^DeviceScale=2' /etc/plymouth/plymouthd.conf || {
+    echo "Plymouth DeviceScale is not 2" >&2
+    exit 1
+}
 systemctl is-enabled lapis-qtee.service >/dev/null || {
     echo "lapis-qtee.service is not enabled" >&2
     exit 1

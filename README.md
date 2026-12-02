@@ -16,7 +16,7 @@ Device packages come from the sibling `lapis-pkgs` repository.
 GRUB loads `/Image` and `/dtbs/qcom/sm8650-lenovo-tb520fu.dtb` from the boot filesystem. The kernel command line is:
 
 ```
-root=LABEL=fedora-lapis rw rootwait boot=LABEL=boot console=tty0 quiet splash plymouth.force-scale=1 mem_sleep_default=s2idle
+root=LABEL=fedora-lapis rw rootwait boot=LABEL=boot console=tty0 quiet splash plymouth.force-scale=2 mem_sleep_default=s2idle
 ```
 
 The Silicium image in `assets/silicium.img` is the RELEASE build that boots this tablet.
