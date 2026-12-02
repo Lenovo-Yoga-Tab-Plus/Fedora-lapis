@@ -12,7 +12,7 @@ ROOTFS_LABEL="fedora-lapis"
 BOOT_LABEL="boot"
 ESP_LABEL="FEDORALAPIS"
 DTB_NAME="sm8650-lenovo-tb520fu.dtb"
-CMDLINE="root=LABEL=$ROOTFS_LABEL rw rootwait boot=LABEL=$BOOT_LABEL console=tty0 quiet splash plymouth.force-scale=1"
+CMDLINE="root=LABEL=$ROOTFS_LABEL rw rootwait boot=LABEL=$BOOT_LABEL console=tty0 quiet splash plymouth.force-scale=1 mem_sleep_default=s2idle"
 
 SILICIUM_IMG="$REPO_ROOT/assets/silicium.img"
 SILICIUM_SHA256="665927da2bcc072b96968992549e6a16d4f6903d5d1213068f8322bf9c5f57ab"

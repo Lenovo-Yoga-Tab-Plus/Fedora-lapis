@@ -1,5 +1,5 @@
 #!/bin/bash
-set -x
+set -eux
 
 systemctl enable plasmalogin.service
 
@@ -7,6 +7,7 @@ systemctl enable plasmalogin.service
 if ! authselect current | grep -q with-fingerprint; then
 	authselect enable-feature with-fingerprint
 fi
+grep -q with-fingerprint /etc/authselect/authselect.conf
 
 systemctl enable sshd NetworkManager bluetooth systemd-resolved systemd-timesyncd
 
@@ -19,16 +20,19 @@ EOF
 
 systemctl enable tuned tuned-ppd
 
-systemctl enable qrtr-ns.service || exit 1
-systemctl enable hexagonrpcd-adsp-sensorspd.service || exit 1
-systemctl enable iio-sensor-proxy.service || exit 1
+systemctl enable qrtr-ns.service
+systemctl enable hexagonrpcd-adsp-sensorspd.service
+systemctl enable iio-sensor-proxy.service
+systemctl enable lapis-ssc-resume.service
 systemctl enable mnt-persist.mount || true
 systemctl enable lapis-hardware-mac.service || true
-systemctl enable lapis-usb-gadget.service || exit 1
-systemctl enable lapis-adbd.service || exit 1
+systemctl enable lapis-usb-gadget.service
+systemctl enable lapis-adbd.service
 systemctl enable lapis-charge.service || true
 # mark-boot-successful.service ships enabled from lapis-utils.
 systemctl enable mark-boot-successful.service || true
+systemctl enable lapis-qtee.service
+systemctl enable lapis-gk-state.service || true
 
 mkdir -p /etc/environment.d
 cat > /etc/environment.d/90-plasma-keyboard.conf <<EOF

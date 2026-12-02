@@ -16,7 +16,7 @@ Device packages come from the sibling `lapis-pkgs` repository.
 GRUB loads `/Image` and `/dtbs/qcom/sm8650-lenovo-tb520fu.dtb` from the boot filesystem. The kernel command line is:
 
 ```
-root=LABEL=fedora-lapis rw rootwait boot=LABEL=boot console=tty0 clk_ignore_unused pd_ignore_unused regulator_ignore_unused
+root=LABEL=fedora-lapis rw rootwait boot=LABEL=boot console=tty0 quiet splash plymouth.force-scale=1 mem_sleep_default=s2idle
 ```
 
 The Silicium image in `assets/silicium.img` is the RELEASE build that boots this tablet.
@@ -50,4 +50,4 @@ GNOME runs `gnome-initial-setup`. Plasma uses the login screen and a create-user
 
 The panel, touch, pen, and folio cover work. Wi-Fi, Bluetooth, and USB networking work. Both cameras work. The speakers, the internal microphones, and the light sensor work. Closing the folio blanks the screen and does not suspend.
 
-The accelerometer does not report an orientation. The proximity sensor does not send a reading. The compass is not enabled. The headset microphone is configured and has not been tested with a plug. A very short sound right after boot can clip. Suspend does not stay down while the tablet is plugged into a computer. After that wake the light sensor has stuck at a dark reading.
+Orientation, proximity, and the compass report through the sensor core. Fingerprint login is enabled in Settings; a new finger needs the QTEE RPMB listener. The headset microphone is configured and has not been tested with a plug. A very short sound right after boot can clip. Suspend does not stay down while the tablet is plugged into a computer.

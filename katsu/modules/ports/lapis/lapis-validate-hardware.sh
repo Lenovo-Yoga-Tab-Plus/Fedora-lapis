@@ -74,8 +74,21 @@ assert_file /usr/lib/systemd/system/rmtfs.service.d/no-modem.conf
 assert_file /usr/share/polkit-1/rules.d/40-lapis-fprint.rules
 assert_file /usr/lib/lapis-fingerprint/qsee_listener_dereg.ko
 assert_file /usr/lib/systemd/system/lapis-qtee.service
+assert_file /usr/lib/systemd/system/lapis-ssc-resume.service
 grep -q with-fingerprint /etc/authselect/authselect.conf || {
     echo "Fingerprint login is locked off" >&2
+    exit 1
+}
+grep -q mem_sleep_default=s2idle /etc/cmdline || {
+    echo "Kernel cmdline is missing mem_sleep_default=s2idle" >&2
+    exit 1
+}
+systemctl is-enabled lapis-qtee.service >/dev/null || {
+    echo "lapis-qtee.service is not enabled" >&2
+    exit 1
+}
+systemctl is-enabled lapis-ssc-resume.service >/dev/null || {
+    echo "lapis-ssc-resume.service is not enabled" >&2
     exit 1
 }
 
