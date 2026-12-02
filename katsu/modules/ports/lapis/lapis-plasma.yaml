@@ -42,7 +42,7 @@ scripts:
 
 dnf:
   releasever: 45
-  exec: dnf5
+  exec: dnf5-lapis.sh
   arch: aarch64
   repodir: repodir/
   options:

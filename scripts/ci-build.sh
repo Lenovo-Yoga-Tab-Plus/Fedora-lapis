@@ -5,6 +5,7 @@ REPO_ROOT="/build"
 BUILD_GIT_REV="${BUILD_GIT_REV:-unknown}"
 KATSU_DIR="$REPO_ROOT/katsu/modules/ports/lapis"
 KATSU_IMAGE="$REPO_ROOT/katsu-work/image/katsu.img"
+export PATH="$KATSU_DIR:$PATH"
 if [ -z "${LAPIS_REPO_URL:-}" ]; then
     LAPIS_REPO_URL="https://lenovo-yoga-tab-plus.github.io/lapis-pkgs/repo/ultramarine/"
 fi
