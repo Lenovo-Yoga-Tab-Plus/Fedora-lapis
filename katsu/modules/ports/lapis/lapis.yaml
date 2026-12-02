@@ -2,7 +2,7 @@ builder: dnf
 
 dnf:
   releasever: 45
-  exec: dnf5-lapis.sh
+  exec: dnf5
   repodir: repodir/
   options:
     - --nogpgcheck
@@ -20,6 +20,8 @@ dnf:
     - lapis-grub-config
     - lapis-metapkg
     - lapis-configs
+    - lapis-adbd
+    - lapis-hotspot
     - lapis-utils
     - lapis-fingerprint
     - fprintd
