@@ -27,10 +27,22 @@ if ! [ -x /usr/bin/hexagonrpcd ]; then
     echo "Missing hexagonrpcd" >&2
     exit 1
 fi
+if ! [ -x /usr/bin/qrtr-ns ]; then
+    echo "Missing qrtr-ns. Fedora qrtr replaced the lapis package." >&2
+    exit 1
+fi
+if ! grep -q '/var/lib/lapis-ssc/root' /usr/lib/systemd/system/hexagonrpcd-adsp-sensorspd.service; then
+    echo "hexagonrpcd is not the lapis sensor service." >&2
+    exit 1
+fi
 
 echo "Validating lapis firmware..."
 assert_firmware /usr/lib/firmware/qcom/sm8650/lenovo/tb520fu/adsp.mbn
 assert_firmware /usr/lib/firmware/qcom/sm8650/lenovo/tb520fu/cdsp.mbn
+assert_firmware /usr/lib/firmware/ath12k/WCN7850/hw2.0/tb520fu/amss.bin
+assert_firmware /usr/lib/firmware/ath12k/WCN7850/hw2.0/tb520fu/m3.bin
+assert_firmware /usr/lib/firmware/ath12k/WCN7850/hw2.0/tb520fu/regdb.bin
+assert_firmware /usr/lib/firmware/ath12k/WCN7850/hw2.0/board.bin
 
 if [ -f /etc/gdm/custom.conf ]; then
     echo "Validating GNOME initial setup..."
@@ -51,5 +63,20 @@ if [ -f /etc/gdm/custom.conf ]; then
         exit 1
     fi
 fi
+
+echo "Validating sensors, modem stub, and fingerprint..."
+assert_file /usr/lib/systemd/system/iio-sensor-proxy.service.d/lapis-sensor-proxy.conf
+grep -q '^RestrictAddressFamilies=' /usr/lib/systemd/system/iio-sensor-proxy.service.d/lapis-sensor-proxy.conf || {
+    echo "Sensor proxy still has Fedora's address-family lockdown" >&2
+    exit 1
+}
+assert_file /usr/lib/systemd/system/rmtfs.service.d/no-modem.conf
+assert_file /usr/share/polkit-1/rules.d/40-lapis-fprint.rules
+assert_file /usr/lib/lapis-fingerprint/qsee_listener_dereg.ko
+assert_file /usr/lib/systemd/system/lapis-qtee.service
+grep -q with-fingerprint /etc/authselect/authselect.conf || {
+    echo "Fingerprint login is locked off" >&2
+    exit 1
+}
 
 echo "Hardware validation passed."

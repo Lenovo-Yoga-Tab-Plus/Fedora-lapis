@@ -10,3 +10,48 @@ enabled=1
 gpgcheck=0
 skip_if_unavailable=True
 EOF
+
+# fedora-repos and terra-release install their own repo files after the
+# build repos. Keep qrtr and hexagonrpc available only from lapis-pkgs,
+# including on a later dnf upgrade.
+python3 - <<'PY'
+import pathlib
+root = pathlib.Path("/etc/yum.repos.d")
+for path in sorted(root.glob("*.repo")):
+    if path.name == "lapis-pkgs.repo":
+        continue
+    lines = path.read_text().splitlines()
+    out = []
+    in_section = False
+    has_exclude = False
+    section = []
+
+    def flush():
+        global section, has_exclude, in_section
+        if in_section and not has_exclude:
+            section.append("excludepkgs=qrtr hexagonrpc")
+        out.extend(section)
+        section = []
+        has_exclude = False
+
+    for line in lines:
+        if line.startswith("[") and line.endswith("]"):
+            flush()
+            in_section = True
+            section = [line]
+            continue
+        if in_section and line.startswith("excludepkgs="):
+            pkgs = line.split("=", 1)[1].replace(",", " ").split()
+            for name in ("qrtr", "hexagonrpc"):
+                if name not in pkgs:
+                    pkgs.append(name)
+            section.append("excludepkgs=" + " ".join(pkgs))
+            has_exclude = True
+            continue
+        if in_section:
+            section.append(line)
+        else:
+            out.append(line)
+    flush()
+    path.write_text("\n".join(out) + "\n")
+PY

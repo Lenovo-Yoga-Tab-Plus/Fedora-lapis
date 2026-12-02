@@ -3,21 +3,29 @@ set -x
 
 systemctl enable gdm.service
 
-systemctl enable sshd NetworkManager iwd bluetooth systemd-resolved systemd-timesyncd
+# Fedora's default profile locks fingerprint login off, so Settings hides the row.
+if ! authselect current | grep -q with-fingerprint; then
+	authselect enable-feature with-fingerprint
+fi
+
+systemctl enable sshd NetworkManager bluetooth systemd-resolved systemd-timesyncd
 
 mkdir -p /etc/NetworkManager/conf.d
-cat > /etc/NetworkManager/conf.d/wifi-iwd.conf <<'EOF'
+rm -f /etc/NetworkManager/conf.d/wifi-iwd.conf
+cat > /etc/NetworkManager/conf.d/wifi.conf <<'EOF'
 [device]
-wifi.backend=iwd
+wifi.backend=wpa_supplicant
 EOF
 
 systemctl enable tuned tuned-ppd
 
-systemctl enable qrtr-ns.service || true
-systemctl enable hexagonrpcd-adsp-sensorspd.service || true
-systemctl enable iio-sensor-proxy.service || true
+systemctl enable qrtr-ns.service || exit 1
+systemctl enable hexagonrpcd-adsp-sensorspd.service || exit 1
+systemctl enable iio-sensor-proxy.service || exit 1
 systemctl enable mnt-persist.mount || true
 systemctl enable lapis-hardware-mac.service || true
+systemctl enable lapis-usb-gadget.service || exit 1
+systemctl enable lapis-adbd.service || exit 1
 systemctl enable lapis-charge.service || true
 # mark-boot-successful.service ships enabled from lapis-utils.
 systemctl enable mark-boot-successful.service || true

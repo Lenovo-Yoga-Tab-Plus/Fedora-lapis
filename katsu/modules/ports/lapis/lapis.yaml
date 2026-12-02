@@ -24,6 +24,7 @@ dnf:
     - lapis-fingerprint
     - fprintd
     - fprintd-pam
+    - authselect
 
     # Audio and camera
     - alsa-ucm
@@ -38,6 +39,7 @@ dnf:
     - hexagonrpc
     - qrtr
     - iio-sensor-proxy
+    - lapis-sensor-proxy
 
     # GPU, display, wireless
     - mesa-dri-drivers

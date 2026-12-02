@@ -8,3 +8,4 @@ type=rpm
 gpgcheck=0
 metadata_expire=6h
 skip_if_unavailable=False
+excludepkgs=qrtr hexagonrpc

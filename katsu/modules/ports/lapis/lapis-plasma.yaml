@@ -27,6 +27,10 @@ scripts:
       priority: 55
       name: Install first-boot setup wizard
       file: lapis-firstboot-install.sh
+    - id: lapis-ath12k
+      priority: 52
+      name: Stage ath12k tb520fu firmware
+      file: lapis-ath12k.sh
     - id: lapis-validate
       priority: 58
       name: Validate lapis hardware payloads
@@ -98,7 +102,7 @@ dnf:
     - "@libreoffice"
 
     # Lapis extras
-    - iwd
+    - wpa_supplicant
     - kdialog
     - openssh-server
     - systemd-resolved

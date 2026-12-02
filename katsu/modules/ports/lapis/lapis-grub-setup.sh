@@ -3,7 +3,7 @@ set -x
 
 BOOT_LABEL="boot"
 ROOT_LABEL="fedora-lapis"
-CMDLINE="root=LABEL=${ROOT_LABEL} rw rootwait boot=LABEL=${BOOT_LABEL} console=tty0"
+CMDLINE="root=LABEL=${ROOT_LABEL} rw rootwait boot=LABEL=${BOOT_LABEL} console=tty0 quiet splash plymouth.force-scale=1"
 INITRAMFS_STABLE="initramfs-linux-lapis.img"
 DTB_NAME="sm8650-lenovo-tb520fu.dtb"
 
@@ -18,10 +18,21 @@ printf '%s\n' "$CMDLINE" > /etc/cmdline
 mkdir -p /boot
 printf '%s\n' "$CMDLINE" > /boot/cmdline.txt
 
+# 2944x1840. DeviceScale=1 keeps the spinner at panel size. The default
+# bgrt theme has no firmware logo on this tablet, so the splash stays blank.
+mkdir -p /etc/plymouth
+cat > /etc/plymouth/plymouthd.conf <<'EOF'
+[Daemon]
+Theme=spinner
+ShowDelay=0
+DeviceTimeout=8
+DeviceScale=1
+EOF
+
 KERNEL_VER=$(find /usr/lib/modules -mindepth 1 -maxdepth 1 -type d -printf '%f\n' | head -n 1)
 
 if [ -n "$KERNEL_VER" ]; then
-    dracut --force --kver "$KERNEL_VER" "/boot/initramfs-${KERNEL_VER}.img" 2>/dev/null || \
+    dracut --force --add plymouth --kver "$KERNEL_VER" "/boot/initramfs-${KERNEL_VER}.img" 2>/dev/null || \
         echo "WARNING: dracut failed, initramfs may need regeneration on first boot"
     if [ -f "/boot/initramfs-${KERNEL_VER}.img" ]; then
         cp -f "/boot/initramfs-${KERNEL_VER}.img" "/boot/${INITRAMFS_STABLE}"
