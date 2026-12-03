@@ -104,6 +104,8 @@ dnf:
     # Lapis extras
     - wpa_supplicant
     - kdialog
+    - plasma-keyboard
+    - qt6-qtvirtualkeyboard
     - openssh-server
     - systemd-resolved
 

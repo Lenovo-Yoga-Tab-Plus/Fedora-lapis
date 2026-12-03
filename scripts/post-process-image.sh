@@ -16,7 +16,12 @@ CMDLINE="root=LABEL=$ROOTFS_LABEL rw rootwait boot=LABEL=$BOOT_LABEL console=tty
 
 SILICIUM_IMG="$REPO_ROOT/assets/silicium.img"
 SILICIUM_SHA256="665927da2bcc072b96968992549e6a16d4f6903d5d1213068f8322bf9c5f57ab"
-BOOT_SIZE_MB=1024
+VBMETA_IMG="$REPO_ROOT/assets/vbmeta_stock.img"
+VBMETA_SHA256="96240b003af4ad2fac963d6bff5727e5d9eca271f422cc28659010dcfa1cc594"
+# lenovocust is 300 MiB. The files are about 105 MiB, so the single-boot
+# image is 256 MiB. Multiboot keeps a 1 GiB copy for linuxboot.
+BOOT_SIZE_MB=256
+LINUXBOOT_SIZE_MB=1024
 ESP_SIZE_MB=128
 
 if [ "$(id -u)" -ne 0 ]; then
@@ -182,6 +187,12 @@ fi
 
 umount "$BOOT_MNT"
 
+echo "=== Growing the multiboot boot filesystem to 1 GiB ==="
+cp "$OUTPUT_DIR/fedora_boot.raw" "$OUTPUT_DIR/fedora_linuxboot.raw"
+truncate -s "${LINUXBOOT_SIZE_MB}M" "$OUTPUT_DIR/fedora_linuxboot.raw"
+e2fsck -f -y "$OUTPUT_DIR/fedora_linuxboot.raw" || [ "$?" -le 1 ]
+resize2fs "$OUTPUT_DIR/fedora_linuxboot.raw"
+
 echo "=== Creating ESP image ==="
 truncate -s "${ESP_SIZE_MB}M" "$OUTPUT_DIR/fedora_esp.raw"
 # pstoredump is a 128M FAT16 volume with 4096-byte sectors.
@@ -262,76 +273,80 @@ umount "$MNT"
 echo "=== Installing Mu-Silicium ==="
 echo "$SILICIUM_SHA256  $SILICIUM_IMG" | sha256sum -c -
 cp "$SILICIUM_IMG" "$OUTPUT_DIR/silicium.img"
+echo "$VBMETA_SHA256  $VBMETA_IMG" | sha256sum -c -
+cp "$VBMETA_IMG" "$OUTPUT_DIR/vbmeta_stock.img"
 
 echo "=== Writing flash scripts ==="
 cat > "$OUTPUT_DIR/flash.sh" <<'FLASH'
 #!/usr/bin/env bash
-# Linux is slot A. Android stays on slot B.
-# pstoredump and linuxboot are shared with any other Linux install.
+# Single boot. The root image replaces userdata.
+# The boot filesystem goes to the stock lenovocust volume, not linuxboot.
+# Verification flags are written only on vbmeta_a. dtbo_b and slot B stay.
 set -euo pipefail
 cd "$(dirname "$0")"
 
-echo "Fedora - Lenovo Yoga Tab Plus (lapis)"
-echo "  silicium.img           -> boot_a"
+echo "Fedora - Lenovo Yoga Tab Plus (lapis) — single boot"
+echo "  silicium.img      -> boot_a"
 echo "  fedora_esp.raw    -> pstoredump"
-echo "  fedora_boot.raw   -> linuxboot"
-echo "  fedora_rootfs.raw -> arch"
+echo "  fedora_boot.raw   -> lenovocust"
+echo "  fedora_rootfs.raw -> userdata"
+echo "  erase dtbo_a"
+echo "  vbmeta_stock.img  -> vbmeta_a, verity and verification off"
 echo
-echo "This replaces the Linux system on the arch partition."
-echo "Slot B, userdata, and vbmeta are not written."
+echo "Slot B, dtbo_b, vbmeta_b, and linuxboot are not written."
 read -r -p "Type yes to flash: " answer
 [ "$answer" = "yes" ] || { echo "Cancelled."; exit 1; }
 
 fastboot devices | grep -q . || { echo "No fastboot device." >&2; exit 1; }
 fastboot flash boot_a silicium.img
 fastboot flash pstoredump fedora_esp.raw
-fastboot flash linuxboot fedora_boot.raw
-fastboot flash arch fedora_rootfs.raw
-echo "The active slot is left as it is. set_active would clear the successful flag."
-fastboot reboot
+fastboot flash lenovocust fedora_boot.raw
+fastboot flash userdata fedora_rootfs.raw
+fastboot erase dtbo_a
+fastboot --disable-verity --disable-verification flash vbmeta_a vbmeta_stock.img
 FLASH
 chmod +x "$OUTPUT_DIR/flash.sh"
 
 cat > "$OUTPUT_DIR/flash-multiboot.sh" <<'MFLASH'
 #!/usr/bin/env bash
-# Flash the Linux slot. The EFI and kernel partitions stay on pstoredump
-# and linuxboot. Slot B stays the Android boot.
+# Multiboot. The root image goes to LINUX_NAME from sgdisk -c.
+# userdata is not written. The boot filesystem goes to linuxboot.
 set -euo pipefail
 cd "$(dirname "$0")"
 
-echo "Boot slot: boot_a (Linux). Slot B is the Android boot and is not written."
-BOOT_PART=boot_a
-
-read -r -p "Rootfs partition name [arch]: " ROOT_PART
-ROOT_PART="${ROOT_PART:-arch}"
+read -r -p "Rootfs partition name (LINUX_NAME): " ROOT_PART
+[ -n "$ROOT_PART" ] || { echo "A partition name is required." >&2; exit 1; }
 case "$ROOT_PART" in
-    userdata|boot_a|boot_b|vbmeta|vbmeta_a|vbmeta_b|persist|fsg|modemst1|modemst2|xbl|xbl_a|xbl_b|abl|abl_a|abl_b)
+    *[!a-z0-9_]*)
+        echo "Use a short lowercase name." >&2
+        exit 1
+        ;;
+    userdata|linuxboot|lenovocust|pstoredump|boot|boot_a|boot_b|dtbo|dtbo_a|dtbo_b|vbmeta|vbmeta_a|vbmeta_b|vbmeta_system|vbmeta_system_a|vbmeta_system_b|persist|fsg|fsc|modemst1|modemst2|metadata|super|xbl|xbl_a|xbl_b|abl|abl_a|abl_b)
         echo "$ROOT_PART is not a Linux rootfs target." >&2
         exit 1
         ;;
 esac
 
 echo
-echo "  silicium.img           -> $BOOT_PART"
+echo "Fedora - Lenovo Yoga Tab Plus (lapis) — multiboot"
+echo "  silicium.img      -> boot_a"
 echo "  fedora_esp.raw    -> pstoredump"
-echo "  fedora_boot.raw   -> linuxboot"
+echo "  fedora_linuxboot.raw -> linuxboot"
 echo "  fedora_rootfs.raw -> $ROOT_PART"
+echo "  erase dtbo_a"
+echo "  vbmeta_stock.img  -> vbmeta_a, verity and verification off"
+echo
+echo "userdata is not written. Slot B, dtbo_b, vbmeta_b, and lenovocust are not written."
 read -r -p "Type yes to flash: " answer
 [ "$answer" = "yes" ] || { echo "Cancelled."; exit 1; }
 
 fastboot devices | grep -q . || { echo "No fastboot device." >&2; exit 1; }
-fastboot flash "$BOOT_PART" silicium.img
+fastboot flash boot_a silicium.img
 fastboot flash pstoredump fedora_esp.raw
-fastboot flash linuxboot fedora_boot.raw
+fastboot flash linuxboot fedora_linuxboot.raw
 fastboot flash "$ROOT_PART" fedora_rootfs.raw
-CURRENT="$(fastboot getvar current-slot 2>&1 | sed -n 's/^current-slot: //p')"
-WANTED="${BOOT_PART#boot_}"
-if [ "$CURRENT" != "$WANTED" ]; then
-    echo "Switching the active slot from ${CURRENT:-unknown} to $WANTED."
-    echo "set_active clears the successful flag."
-    fastboot set_active "$WANTED"
-fi
-fastboot reboot
+fastboot erase dtbo_a
+fastboot --disable-verity --disable-verification flash vbmeta_a vbmeta_stock.img
 MFLASH
 chmod +x "$OUTPUT_DIR/flash-multiboot.sh"
 
@@ -346,6 +361,7 @@ boot_label=$BOOT_LABEL
 esp_label=$ESP_LABEL
 cmdline=$CMDLINE
 silicium_sha256=$SILICIUM_SHA256
+vbmeta_sha256=$VBMETA_SHA256
 EOF
 
 echo "=== Generating checksums ==="
@@ -353,8 +369,10 @@ echo "=== Generating checksums ==="
     cd "$OUTPUT_DIR"
     sha256sum \
         silicium.img \
+        vbmeta_stock.img \
         fedora_esp.raw \
         fedora_boot.raw \
+        fedora_linuxboot.raw \
         fedora_rootfs.raw \
         flash.sh \
         flash-multiboot.sh \

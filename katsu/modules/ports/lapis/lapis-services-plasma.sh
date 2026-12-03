@@ -43,3 +43,24 @@ cat > /etc/environment.d/90-plasma-keyboard.conf <<EOF
 KWIN_IM_SHOW_ALWAYS=1
 PLASMA_KEYBOARD_USE_QT_LAYOUTS=1
 EOF
+
+# VirtualKeyboardMode=2 keeps the on-screen keyboard available when the folio
+# keyboard is attached. This applies to the desktop and to the login screen,
+# whose kwin is started with --inputmethod plasma-keyboard.
+mkdir -p /etc/xdg
+cat > /etc/xdg/kwinrc <<'EOF'
+[Wayland]
+InputMethod=/usr/share/applications/org.kde.plasma.keyboard.desktop
+VirtualKeyboardMode=2
+EOF
+
+# Plasma Login does not read sddm.conf. The greeter is a Qt client of its own
+# kwin. The panel is about 270 dpi, and without an explicit factor the login
+# UI draws at 1x. Scale 2 matches the Plasma default. HiDPI scaling stays off
+# so the factor is not applied twice.
+mkdir -p /usr/lib/systemd/user/plasma-login.service.d
+cat > /usr/lib/systemd/user/plasma-login.service.d/20-lapis-display.conf <<'EOF'
+[Service]
+Environment=QT_SCALE_FACTOR=2
+Environment=QT_ENABLE_HIGHDPI_SCALING=0
+EOF

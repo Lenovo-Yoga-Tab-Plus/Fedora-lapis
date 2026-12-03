@@ -8,10 +8,12 @@ Device packages come from the sibling `lapis-pkgs` repository.
 | --- | --- | --- |
 | `silicium.img` | `boot_a` | 96 MB |
 | `fedora_esp.raw` | `pstoredump` | 128 MB, FAT16, 4096-byte sectors |
-| `fedora_boot.raw` | `linuxboot` | 1 GiB, label `boot` |
-| `fedora_rootfs.raw` | `arch` | label `fedora-lapis` |
+| `fedora_boot.raw` | `lenovocust` | 256 MiB, label `boot`. The stock volume is 300 MiB |
+| `fedora_linuxboot.raw` | `linuxboot` | 1 GiB, the same filesystem grown. Multiboot only |
+| `fedora_rootfs.raw` | `userdata`, or `LINUX_NAME` for multiboot | label `fedora-lapis` |
+| `vbmeta_stock.img` | `vbmeta_a` | signed stock vbmeta, the same bytes as `vbmeta_b`, written with verity and verification off |
 
-`flash.sh` writes those four partitions and leaves slot B, `userdata`, and `vbmeta` alone. Linux is slot A. Android is slot B. `pstoredump` and `linuxboot` are shared with the EndeavourOS install, so flashing this image replaces that boot chain.
+`flash.sh` is the single-boot path. It writes `boot_a`, `pstoredump`, `lenovocust`, and `userdata`, erases `dtbo_a`, and writes `vbmeta_stock.img` to `vbmeta_a` with verity and verification disabled. `flash-multiboot.sh` writes `fedora_linuxboot.raw` to `linuxboot`, asks for `LINUX_NAME`, and writes the root image there instead of `userdata`. Neither script writes `dtbo_b`, `vbmeta_b`, or slot B, and neither calls `set_active`. `pstoredump` is shared with the EndeavourOS install, so flashing this image replaces that EFI volume.
 
 GRUB loads `/Image` and `/dtbs/qcom/sm8650-lenovo-tb520fu.dtb` from the boot filesystem. The kernel command line is:
 
