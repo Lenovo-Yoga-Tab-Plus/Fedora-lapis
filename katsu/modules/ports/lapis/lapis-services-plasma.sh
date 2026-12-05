@@ -31,6 +31,7 @@ systemctl enable lapis-ssc-resume.service
 systemctl enable mnt-persist.mount || true
 systemctl enable lapis-hardware-mac.service || true
 systemctl enable lapis-usb-gadget.service
+# Stays installed, and does not start until /etc/lapis/adbd-allow exists.
 systemctl enable lapis-adbd.service
 systemctl enable lapis-charge.service || true
 # mark-boot-successful.service ships enabled from lapis-utils.
