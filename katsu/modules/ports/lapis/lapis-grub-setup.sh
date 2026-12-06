@@ -1,5 +1,5 @@
 #!/bin/bash
-set -x
+set -euxo pipefail
 
 BOOT_LABEL="boot"
 ROOT_LABEL="fedora-lapis"
@@ -29,14 +29,20 @@ DeviceTimeout=8
 DeviceScale=2
 EOF
 
-KERNEL_VER=$(find /usr/lib/modules -mindepth 1 -maxdepth 1 -type d -printf '%f\n' | head -n 1)
-
-if [ -n "$KERNEL_VER" ]; then
-    dracut --force --add plymouth --kver "$KERNEL_VER" "/boot/initramfs-${KERNEL_VER}.img" || {
-        echo "dracut failed" >&2
-        exit 1
-    }
-    cp -f "/boot/initramfs-${KERNEL_VER}.img" "/boot/${INITRAMFS_STABLE}"
+KERNEL_VER=$(find /usr/lib/modules -mindepth 1 -maxdepth 1 -type d -printf '%f\n' -quit)
+if [ -z "$KERNEL_VER" ]; then
+    echo "no kernel modules directory; refusing to build without an initramfs" >&2
+    exit 1
+fi
+dracut --force --add plymouth --kver "$KERNEL_VER" "/boot/initramfs-${KERNEL_VER}.img"
+if [ ! -s "/boot/initramfs-${KERNEL_VER}.img" ]; then
+    echo "dracut did not produce an initramfs" >&2
+    exit 1
+fi
+cp -f "/boot/initramfs-${KERNEL_VER}.img" "/boot/${INITRAMFS_STABLE}"
+if [ ! -s "/boot/${INITRAMFS_STABLE}" ]; then
+    echo "stable initramfs copy is missing" >&2
+    exit 1
 fi
 
 mkdir -p /boot/grub /boot/grub2
@@ -49,8 +55,14 @@ EOF
 
 # Do not call lapis-refresh-grub-config. That helper writes the EndeavourOS
 # menu and used to copy this initramfs onto /boot/initramfs.img.
-kernel_rel="Image"
-[ -f /boot/Image ] || kernel_rel="Image.gz"
+if [ -f /boot/Image ]; then
+    kernel_rel="Image"
+elif [ -f /boot/Image.gz ]; then
+    kernel_rel="Image.gz"
+else
+    echo "no kernel Image under /boot" >&2
+    exit 1
+fi
 
 dtb_rels=()
 shopt -s nullglob
@@ -68,15 +80,13 @@ shopt -u nullglob
 [ ${#dtb_rels[@]} -eq 0 ] && dtb_rels=("dtbs/qcom/$DTB_NAME")
 
 {
-    printf 'set default=0\nset timeout=1\n\n'
+    printf 'set default=0\nset timeout=15\n\n'
     printf 'insmod part_gpt\ninsmod ext2\ninsmod gzio\n\n'
     printf 'search --no-floppy --label %s --set=root\n\n' "$BOOT_LABEL"
     for dtb_rel in "${dtb_rels[@]}"; do
         printf 'menuentry "Fedora (Yoga Tab Plus)" {\n'
         printf '    linux /%s %s\n' "$kernel_rel" "$CMDLINE"
-        if [ -f "/boot/${INITRAMFS_STABLE}" ]; then
-            printf '    initrd /%s\n' "$INITRAMFS_STABLE"
-        fi
+        printf '    initrd /%s\n' "$INITRAMFS_STABLE"
         printf '    devicetree /%s\n' "$dtb_rel"
         printf '}\n\n'
     done

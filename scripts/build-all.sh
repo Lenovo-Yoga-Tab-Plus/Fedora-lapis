@@ -18,6 +18,27 @@ echo " Variants: $VARIANTS"
 echo "=============================================="
 echo
 
+# The repo URL is baked into files Katsu reads. Edit a copy of those
+# bytes and put the tracked files back before this script exits.
+TRACKED_REPO_FILES=(
+    "$KATSU_DIR/repodir/lapis-pkgs.repo"
+    "$KATSU_DIR/lapis-dnf-repo.sh"
+)
+REPO_URL_BACKUP=$(mktemp -d)
+restore_tracked_repo_files() {
+    local src name
+    for src in "${TRACKED_REPO_FILES[@]}"; do
+        name=$(basename "$src")
+        if [ -f "$REPO_URL_BACKUP/$name" ]; then
+            cp -a "$REPO_URL_BACKUP/$name" "$src"
+        fi
+    done
+    rm -rf "$REPO_URL_BACKUP"
+}
+for src in "${TRACKED_REPO_FILES[@]}"; do
+    cp -a "$src" "$REPO_URL_BACKUP/$(basename "$src")"
+done
+trap restore_tracked_repo_files EXIT
 sed -i "s|^baseurl=.*|baseurl=${LAPIS_REPO_URL}|" \
     "$KATSU_DIR/repodir/lapis-pkgs.repo" \
     "$KATSU_DIR/lapis-dnf-repo.sh"
@@ -44,7 +65,7 @@ for variant in $VARIANTS; do
     echo "Image: $KATSU_IMAGE ($(du -h "$KATSU_IMAGE" | cut -f1))"
 
     echo "=== Phase 2: Post-process ($variant) ==="
-    VARIANT_NAME="$variant" sudo "$REPO_ROOT/scripts/post-process-image.sh" "$KATSU_IMAGE"
+    sudo VARIANT_NAME="$variant" "$REPO_ROOT/scripts/post-process-image.sh" "$KATSU_IMAGE"
 done
 
 echo ""

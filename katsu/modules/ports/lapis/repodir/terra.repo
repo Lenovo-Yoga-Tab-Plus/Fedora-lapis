@@ -8,4 +8,4 @@ gpgcheck=0
 repo_gpgcheck=0
 enabled=1
 enabled_metadata=1
-excludepkgs=qrtr hexagonrpc
+excludepkgs=qrtr hexagonrpc kernel*

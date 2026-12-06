@@ -18,6 +18,7 @@ assert_firmware() {
 
 echo "Validating lapis kernel and audio..."
 assert_file /boot/dtbs/qcom/sm8650-lenovo-tb520fu.dtb
+assert_file /boot/initramfs-linux-lapis.img
 assert_file /usr/share/alsa/ucm2/conf.d/sm8650/Lenovo-TB520FU.conf
 assert_file /usr/share/alsa/ucm2/Lenovo/TB520FU/HiFi.conf
 assert_file /usr/lib/systemd/system/hexagonrpcd-adsp-sensorspd.service
@@ -71,6 +72,14 @@ if [ -f /etc/gdm/custom.conf ]; then
         echo "gnome-initial-setup binary missing" >&2
         exit 1
     fi
+    root_lock=$(LC_ALL=C passwd -S root | awk '{ print $2 }')
+    case "$root_lock" in
+        L|LK) ;;
+        *)
+            echo "root password is not locked" >&2
+            exit 1
+            ;;
+    esac
 fi
 
 echo "Validating sensors, modem stub, and fingerprint..."

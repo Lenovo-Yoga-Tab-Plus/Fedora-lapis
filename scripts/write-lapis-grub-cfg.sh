@@ -15,10 +15,14 @@ if [ ${#dtb_rels[@]} -eq 0 ]; then
     echo "write-lapis-grub-cfg: no DTB paths given" >&2
     exit 1
 fi
+if [ -z "$initramfs_rel" ]; then
+    echo "write-lapis-grub-cfg: initramfs path is required" >&2
+    exit 1
+fi
 
 {
     printf 'set default=0\n'
-    printf 'set timeout=1\n\n'
+    printf 'set timeout=15\n\n'
     printf 'insmod part_gpt\n'
     printf 'insmod ext2\n'
     printf 'insmod gzio\n\n'
@@ -35,9 +39,7 @@ fi
 
         printf 'menuentry "Fedora (Yoga Tab Plus) - %s" {\n' "$title"
         printf '    linux /%s %s\n' "$kernel_rel" "$cmdline"
-        if [ -n "$initramfs_rel" ]; then
-            printf '    initrd /%s\n' "$initramfs_rel"
-        fi
+        printf '    initrd /%s\n' "$initramfs_rel"
         printf '    devicetree /%s\n' "$dtb_rel"
         printf '}\n\n'
     done

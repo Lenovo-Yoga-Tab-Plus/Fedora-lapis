@@ -75,7 +75,7 @@ EOF
     systemctl disable --now taidan.service 2>/dev/null || true
     systemctl mask taidan.service 2>/dev/null || true
 
-    echo 'root:root' | chpasswd
+    passwd -l root
     install -d /etc/sudoers.d
     cat > /etc/sudoers.d/wheel <<'EOF'
 %wheel ALL=(ALL) ALL
@@ -84,7 +84,9 @@ EOF
 }
 
 # GNOME: native gnome-initial-setup via GDM (same as openSUSE-lapis).
-# Plasma: custom create-user dialog via root autologin.
+# Root is locked. Plasma autologins as root once so the dialog can create
+# the user. Cancelling that dialog starts it again. The dialog locks root
+# after the account exists.
 if [ "$FIRSTBOOT_DM" = gdm ]; then
     enable_gnome_initial_setup
     exit 0
@@ -107,7 +109,20 @@ LAPIS_FIRSTBOOT_DM="$(cat /etc/lapis-firstboot-dm 2>/dev/null || printf '%s' gdm
 
 mkdir -p "$STATE_DIR"
 exec 9>"$LOCK_FILE"
+holding_lock=0
+abort_root_desktop() {
+    if [ "$holding_lock" != 1 ] || [ ! -f "$SENTINEL" ]; then
+        return 0
+    fi
+    case "$LAPIS_FIRSTBOOT_DM" in
+        plasmalogin) systemctl restart --no-block plasmalogin.service ;;
+        sddm) systemctl restart --no-block sddm.service ;;
+        gdm) systemctl restart --no-block gdm.service ;;
+    esac
+}
+trap abort_root_desktop EXIT
 flock -n 9 || exit 0
+holding_lock=1
 
 dialog_backend() {
     if command -v zenity >/dev/null 2>&1; then
@@ -186,20 +201,21 @@ prompt_password() {
 valid_username() { printf '%s' "$1" | grep -Eq '^[a-z_][a-z0-9_-]*[$]?$'; }
 valid_hostname() { printf '%s' "$1" | grep -Eq '^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$'; }
 
-dialog_backend >/dev/null || { echo "lapis-firstboot-setup: zenity or kdialog is required." >&2; exit 1; }
-
-prompt_info "Welcome to Fedora for Lenovo Yoga Tab Plus.\n\nThis first-boot setup will create your user account, set the hostname, and then reboot into the normal login screen." || exit 0
+dialog_backend >/dev/null || { echo "lapis-firstboot-setup: zenity or kdialog is required." >&2; holding_lock=0; exit 1; }
 
 while :; do
-    fullname="$(prompt_optional_text 'Full name (optional):' '')" || exit 0
-    username="$(prompt_required_text 'Username:' '')" || exit 0
+    prompt_info "Welcome to Fedora for Lenovo Yoga Tab Plus.
+
+This first-boot setup will create your user account, set the hostname, and then reboot into the normal login screen." || { sleep 1; continue; }
+    fullname="$(prompt_optional_text 'Full name (optional):' '')" || { sleep 1; continue; }
+    username="$(prompt_required_text 'Username:' '')" || { sleep 1; continue; }
     username="$(printf '%s' "$username" | tr '[:upper:]' '[:lower:]')"
     valid_username "$username" || { prompt_error "Invalid username."; continue; }
     id "$username" >/dev/null 2>&1 && { prompt_error "User '$username' already exists."; continue; }
-    hostname="$(prompt_required_text 'Hostname:' "$DEFAULT_HOSTNAME")" || exit 0
+    hostname="$(prompt_required_text 'Hostname:' "$DEFAULT_HOSTNAME")" || { sleep 1; continue; }
     hostname="$(printf '%s' "$hostname" | tr '[:upper:]' '[:lower:]')"
     valid_hostname "$hostname" || { prompt_error "Invalid hostname."; continue; }
-    password="$(prompt_password "Password for $username:")" || exit 0
+    password="$(prompt_password "Password for $username:")" || { sleep 1; continue; }
     break
 done
 
@@ -209,7 +225,8 @@ else
     useradd -m -G wheel -s "$DEFAULT_SHELL" "$username"
 fi
 
-printf 'root:%s\n%s:%s\n' "$password" "$username" "$password" | chpasswd
+printf '%s:%s\n' "$username" "$password" | chpasswd
+passwd -l root
 printf '%s\n' "$hostname" > /etc/hostname
 cat > /etc/hosts <<HOSTS
 127.0.0.1 localhost
@@ -223,8 +240,12 @@ case "$LAPIS_FIRSTBOOT_DM" in
     gdm) rm -f /etc/gdm/custom.conf.d/10-firstboot-autologin.conf ;;
 esac
 rm -f "$AUTOSTART_FILE" "$SENTINEL"
+holding_lock=0
+trap - EXIT
 
-prompt_info "Setup complete.\n\nUser '$username' was created, the hostname was set to '$hostname', and the system will now reboot." || true
+prompt_info "Setup complete.
+
+User '$username' was created, the hostname was set to '$hostname', and the system will now reboot." || true
 systemctl reboot
 SETUP_EOF
 

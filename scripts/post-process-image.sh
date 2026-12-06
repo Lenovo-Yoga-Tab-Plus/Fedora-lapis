@@ -10,6 +10,7 @@ OUTPUT_DIR="$REPO_ROOT/output/$IMAGE_NAME"
 
 ROOTFS_LABEL="fedora-lapis"
 BOOT_LABEL="boot"
+LINUXBOOT_LABEL="linuxboot"
 ESP_LABEL="FEDORALAPIS"
 DTB_NAME="sm8650-lenovo-tb520fu.dtb"
 CMDLINE="root=LABEL=$ROOTFS_LABEL rw rootwait boot=LABEL=$BOOT_LABEL console=tty0 quiet splash plymouth.force-scale=2 mem_sleep_default=s2idle"
@@ -49,12 +50,22 @@ MNT=$(mktemp -d)
 BOOT_MNT=$(mktemp -d)
 ESP_MNT=$(mktemp -d)
 GRUB_ROOT_MNT=""
+ROOT_MNT=""
+KATSU_ESP_MNT=""
 
 cleanup() {
     umount "$MNT/boot" 2>/dev/null || true
     umount "$MNT" 2>/dev/null || true
     umount "$BOOT_MNT" 2>/dev/null || true
     umount "$ESP_MNT" 2>/dev/null || true
+    if [ -n "${ROOT_MNT}" ]; then
+        umount "$ROOT_MNT" 2>/dev/null || true
+        rmdir "$ROOT_MNT" 2>/dev/null || true
+    fi
+    if [ -n "${KATSU_ESP_MNT}" ]; then
+        umount "$KATSU_ESP_MNT" 2>/dev/null || true
+        rmdir "$KATSU_ESP_MNT" 2>/dev/null || true
+    fi
     if [ -n "${GRUB_ROOT_MNT}" ]; then
         umount "$GRUB_ROOT_MNT/dev/pts" 2>/dev/null || true
         umount "$GRUB_ROOT_MNT/dev" 2>/dev/null || true
@@ -65,6 +76,7 @@ cleanup() {
     fi
     rmdir "$MNT" "$BOOT_MNT" "$ESP_MNT" 2>/dev/null || true
     losetup -j "$RAW_IMAGE" | cut -d: -f1 | xargs -r losetup -d 2>/dev/null || true
+    true
 }
 trap cleanup EXIT
 
@@ -80,8 +92,14 @@ mount "$ROOT_PART" "$MNT"
 mkdir -p "$MNT/boot"
 mount "$BOOT_PART" "$MNT/boot"
 
-KERNEL_VER=$(find "$MNT/usr/lib/modules" -mindepth 1 -maxdepth 1 -type d -printf '%f\n' | head -n 1)
-echo "Kernel version: $KERNEL_VER"
+KERNEL_VER=$(find "$MNT/usr/lib/modules" -mindepth 1 -maxdepth 1 -type d -printf '%f\n' -quit || true)
+echo "Kernel version: ${KERNEL_VER:-missing}"
+INITRAMFS="$MNT/boot/initramfs-${KERNEL_VER}.img"
+if [ -z "$KERNEL_VER" ] || [ ! -s "$INITRAMFS" ]; then
+    echo "ERROR: initramfs missing (kernel '${KERNEL_VER:-unknown}')" >&2
+    ls -la "$MNT/boot/" >&2 || true
+    exit 1
+fi
 ls -la "$MNT/boot/" | head -20
 
 SIZE=$(du -sBM "$MNT" | awk '{print $1}' | tr -d 'M')
@@ -95,10 +113,43 @@ ROOT_MNT=$(mktemp -d)
 mount -o loop "$OUTPUT_DIR/fedora_rootfs.raw" "$ROOT_MNT"
 rsync -aHAX --exclude '/tmp/*' --exclude '/boot/*' --exclude '/boot/efi' "$MNT/" "$ROOT_MNT/"
 
+mkdir -p "$ROOT_MNT/boot/efi" "$ROOT_MNT/etc/systemd/system-generators"
 cat > "$ROOT_MNT/etc/fstab" <<EOF
-LABEL=$ROOTFS_LABEL /     ext4 defaults,x-systemd.growfs 0 1
-LABEL=$BOOT_LABEL    /boot ext4 defaults 0 2
+LABEL=$ROOTFS_LABEL /         ext4 defaults,x-systemd.growfs 0 1
+LABEL=$ESP_LABEL    /boot/efi vfat umask=0077,shortname=winnt 0 2
 EOF
+# /boot is not in fstab. lenovocust is LABEL=boot and linuxboot is
+# LABEL=linuxboot. The generator mounts the label GRUB put on the command
+# line, so a mode switch cannot attach the other boot partition.
+cat > "$ROOT_MNT/etc/systemd/system-generators/lapis-boot-mount" <<EOF
+#!/bin/sh
+set -eu
+dest=\${1:?}
+label=
+for arg in \$(cat /proc/cmdline); do
+    case \$arg in
+        boot=LABEL=*) label=\${arg#boot=LABEL=} ;;
+    esac
+done
+case \$label in
+    ${BOOT_LABEL}|${LINUXBOOT_LABEL}) ;;
+    *) exit 0 ;;
+esac
+cat > "\$dest/boot.mount" <<UNIT
+[Unit]
+Description=Lapis boot partition
+Before=local-fs.target
+
+[Mount]
+What=/dev/disk/by-label/\${label}
+Where=/boot
+Type=ext4
+Options=defaults,nofail,x-systemd.device-timeout=10s
+UNIT
+mkdir -p "\$dest/local-fs.target.wants"
+ln -sfn ../boot.mount "\$dest/local-fs.target.wants/boot.mount"
+EOF
+chmod 755 "$ROOT_MNT/etc/systemd/system-generators/lapis-boot-mount"
 
 mkdir -p "$ROOT_MNT/boot/grub"
 cat > "$ROOT_MNT/boot/grub/grub.cfg" <<EOF
@@ -110,6 +161,7 @@ printf '%s\n' "$CMDLINE" > "$ROOT_MNT/etc/cmdline"
 
 umount "$ROOT_MNT"
 rmdir "$ROOT_MNT"
+ROOT_MNT=""
 
 echo "=== Creating boot image ==="
 truncate -s "${BOOT_SIZE_MB}M" "$OUTPUT_DIR/fedora_boot.raw"
@@ -127,7 +179,6 @@ KERNEL_IMAGE_GZ=""
 for f in "$MNT/boot/Image.gz" "$MNT/boot/vmlinuz-$KERNEL_VER"; do
     [ -f "$f" ] && KERNEL_IMAGE_GZ="$f" && break
 done
-INITRAMFS="$MNT/boot/initramfs-$KERNEL_VER.img"
 INITRAMFS_STABLE="initramfs-linux-lapis.img"
 
 if [ -z "$KERNEL_IMAGE" ] || [ ! -f "$KERNEL_IMAGE" ]; then
@@ -138,9 +189,11 @@ fi
 
 cp "$KERNEL_IMAGE" "$BOOT_MNT/Image"
 [ -n "$KERNEL_IMAGE_GZ" ] && [ -f "$KERNEL_IMAGE_GZ" ] && cp "$KERNEL_IMAGE_GZ" "$BOOT_MNT/Image.gz"
-if [ -f "$INITRAMFS" ]; then
-    cp "$INITRAMFS" "$BOOT_MNT/initramfs-$KERNEL_VER.img"
-    cp "$INITRAMFS" "$BOOT_MNT/$INITRAMFS_STABLE"
+cp "$INITRAMFS" "$BOOT_MNT/initramfs-$KERNEL_VER.img"
+cp "$INITRAMFS" "$BOOT_MNT/$INITRAMFS_STABLE"
+if [ ! -s "$BOOT_MNT/$INITRAMFS_STABLE" ]; then
+    echo "ERROR: initramfs was not copied onto the boot image" >&2
+    exit 1
 fi
 
 mkdir -p "$BOOT_MNT/dtbs/qcom" "$BOOT_MNT/grub2"
@@ -173,10 +226,7 @@ for dtb in "${dtb_files[@]}"; do
     esac
 done
 
-initramfs_rel=""
-if [ -f "$BOOT_MNT/$INITRAMFS_STABLE" ]; then
-    initramfs_rel="$INITRAMFS_STABLE"
-fi
+initramfs_rel="$INITRAMFS_STABLE"
 "$REPO_ROOT/scripts/write-lapis-grub-cfg.sh" \
     "$BOOT_MNT/grub2/grub.cfg" \
     "$BOOT_LABEL" \
@@ -192,6 +242,24 @@ cp "$OUTPUT_DIR/fedora_boot.raw" "$OUTPUT_DIR/fedora_linuxboot.raw"
 truncate -s "${LINUXBOOT_SIZE_MB}M" "$OUTPUT_DIR/fedora_linuxboot.raw"
 e2fsck -f -y "$OUTPUT_DIR/fedora_linuxboot.raw" || [ "$?" -le 1 ]
 resize2fs "$OUTPUT_DIR/fedora_linuxboot.raw"
+# lenovocust keeps LABEL=boot. linuxboot gets its own label and UUID so
+# GRUB and the boot generator cannot open the other partition.
+tune2fs -L "$LINUXBOOT_LABEL" -U random "$OUTPUT_DIR/fedora_linuxboot.raw"
+mount -o loop "$OUTPUT_DIR/fedora_linuxboot.raw" "$BOOT_MNT"
+sed -i \
+    -e 's/boot=LABEL=boot/boot=LABEL=linuxboot/g' \
+    -e 's/--label boot /--label linuxboot /g' \
+    "$BOOT_MNT/grub2/grub.cfg" "$BOOT_MNT/cmdline.txt"
+grep -q 'boot=LABEL=linuxboot' "$BOOT_MNT/grub2/grub.cfg"
+grep -q 'boot=LABEL=linuxboot' "$BOOT_MNT/cmdline.txt"
+grep -q -- '--label linuxboot' "$BOOT_MNT/grub2/grub.cfg"
+umount "$BOOT_MNT"
+boot_label_now="$(blkid -s LABEL -o value "$OUTPUT_DIR/fedora_boot.raw")"
+linux_label_now="$(blkid -s LABEL -o value "$OUTPUT_DIR/fedora_linuxboot.raw")"
+if [ "$boot_label_now" != "$BOOT_LABEL" ] || [ "$linux_label_now" != "$LINUXBOOT_LABEL" ]; then
+    echo "ERROR: boot labels are '$boot_label_now' and '$linux_label_now'" >&2
+    exit 1
+fi
 
 echo "=== Creating ESP image ==="
 truncate -s "${ESP_SIZE_MB}M" "$OUTPUT_DIR/fedora_esp.raw"
@@ -207,6 +275,7 @@ if mount "$ESP_PART" "$KATSU_ESP_MNT" 2>/dev/null; then
     umount "$KATSU_ESP_MNT"
 fi
 rmdir "$KATSU_ESP_MNT" 2>/dev/null || true
+KATSU_ESP_MNT=""
 
 if [ ! -d "$ESP_MNT/EFI/fedora" ]; then
     for efi_src in \
@@ -216,7 +285,7 @@ if [ ! -d "$ESP_MNT/EFI/fedora" ]; then
         "$MNT/usr/lib/grub/arm64-efi"; do
         [ -d "$efi_src" ] || continue
         mkdir -p "$ESP_MNT/EFI/fedora" "$ESP_MNT/EFI/BOOT"
-        for efi_file in shimaa64.efi grubaa64.efi mmaa64.efi; do
+        for efi_file in shimaa64.efi grubaa64.efi mmaa64.efi fbaa64.efi; do
             [ -f "$efi_src/$efi_file" ] && cp "$efi_src/$efi_file" "$ESP_MNT/EFI/fedora/"
         done
         [ -f "$ESP_MNT/EFI/fedora/shimaa64.efi" ] || [ -f "$ESP_MNT/EFI/fedora/grubaa64.efi" ] && break
@@ -231,6 +300,22 @@ elif [ -f "$ESP_MNT/EFI/fedora/grubaa64.efi" ]; then
 else
     echo "ERROR: No shimaa64.efi or grubaa64.efi found in Katsu image" >&2
     exit 1
+fi
+if [ ! -f "$ESP_MNT/EFI/fedora/fbaa64.efi" ]; then
+    for fba_src in \
+        "$ESP_MNT/EFI/BOOT/fbaa64.efi" \
+        "$MNT/boot/efi/EFI/fedora/fbaa64.efi" \
+        "$MNT/boot/efi/EFI/BOOT/fbaa64.efi" \
+        "$MNT/usr/lib/shim/fbaa64.efi" \
+        "$MNT/usr/lib/grub/arm64-efi/fbaa64.efi"; do
+        if [ -f "$fba_src" ]; then
+            cp "$fba_src" "$ESP_MNT/EFI/fedora/fbaa64.efi"
+            break
+        fi
+    done
+fi
+if [ -f "$ESP_MNT/EFI/fedora/fbaa64.efi" ]; then
+    cp "$ESP_MNT/EFI/fedora/fbaa64.efi" "$ESP_MNT/EFI/BOOT/fbaa64.efi"
 fi
 
 BOOT_FS_UUID="$(blkid -s UUID -o value "$OUTPUT_DIR/fedora_boot.raw")"
@@ -263,9 +348,42 @@ ESPCFG
 set BOOT_UUID="$BOOT_FS_UUID"
 UUIDCFG
 done
-write_uefi_csv "$ESP_MNT/EFI/fedora/BOOTAA64.CSV" "shimaa64.efi" "Fedora" "Fedora Lapis"
-write_uefi_csv "$ESP_MNT/EFI/BOOT/BOOTAA64.CSV" "BOOTAA64.EFI" "Fedora" "Fedora Lapis"
+if [ -f "$ESP_MNT/EFI/fedora/shimaa64.efi" ]; then
+    write_uefi_csv "$ESP_MNT/EFI/fedora/BOOTAA64.CSV" "shimaa64.efi" "Fedora" "Fedora Lapis"
+elif [ -f "$ESP_MNT/EFI/fedora/grubaa64.efi" ]; then
+    write_uefi_csv "$ESP_MNT/EFI/fedora/BOOTAA64.CSV" "grubaa64.efi" "Fedora" "Fedora Lapis"
+fi
+# BOOTAA64.CSV is read by BOOTAA64.EFI. The name in the CSV has to be the
+# next loader. BOOTAA64.EFI would chainload the fallback into itself.
+boot_csv_loader=""
+if [ -f "$ESP_MNT/EFI/BOOT/fbaa64.efi" ]; then
+    boot_csv_loader="fbaa64.efi"
+elif [ -f "$ESP_MNT/EFI/fedora/grubaa64.efi" ]; then
+    cp "$ESP_MNT/EFI/fedora/grubaa64.efi" "$ESP_MNT/EFI/BOOT/grubaa64.efi"
+    boot_csv_loader="grubaa64.efi"
+fi
+if [ -n "$boot_csv_loader" ]; then
+    write_uefi_csv "$ESP_MNT/EFI/BOOT/BOOTAA64.CSV" "$boot_csv_loader" "Fedora" "Fedora Lapis"
+fi
 
+umount "$ESP_MNT"
+LINUXBOOT_UUID="$(blkid -s UUID -o value "$OUTPUT_DIR/fedora_linuxboot.raw")"
+if [ -z "$LINUXBOOT_UUID" ] || [ "$LINUXBOOT_UUID" = "$BOOT_FS_UUID" ]; then
+    echo "ERROR: linuxboot UUID is not distinct from the lenovocust boot UUID" >&2
+    exit 1
+fi
+cp "$OUTPUT_DIR/fedora_esp.raw" "$OUTPUT_DIR/fedora_esp_multiboot.raw"
+mount -o loop "$OUTPUT_DIR/fedora_esp_multiboot.raw" "$ESP_MNT"
+sed -i \
+    -e "s/set BOOT_UUID=\"${BOOT_FS_UUID}\"/set BOOT_UUID=\"${LINUXBOOT_UUID}\"/" \
+    -e "s/--label ${BOOT_LABEL}/--label ${LINUXBOOT_LABEL}/" \
+    "$ESP_MNT"/EFI/*/grub.cfg "$ESP_MNT"/EFI/*/bootuuid.cfg
+grep -q "$LINUXBOOT_UUID" "$ESP_MNT/EFI/BOOT/bootuuid.cfg"
+grep -q -- "--label ${LINUXBOOT_LABEL}" "$ESP_MNT/EFI/BOOT/grub.cfg"
+if grep -q -- "--label ${BOOT_LABEL}" "$ESP_MNT/EFI/BOOT/grub.cfg"; then
+    echo "ERROR: multiboot ESP still searches for LABEL=${BOOT_LABEL}" >&2
+    exit 1
+fi
 umount "$ESP_MNT"
 umount "$MNT/boot"
 umount "$MNT"
@@ -285,6 +403,66 @@ cat > "$OUTPUT_DIR/flash.sh" <<'FLASH'
 set -euo pipefail
 cd "$(dirname "$0")"
 
+require_one_fastboot_device() {
+    local count
+    count=$(fastboot devices | awk 'NF { n++ } END { print n+0 }')
+    if [ "$count" -ne 1 ]; then
+        echo "Refusing to flash: expected one fastboot device, found ${count}." >&2
+        fastboot devices >&2 || true
+        exit 1
+    fi
+}
+
+require_product_lapis() {
+    local product
+    product=$(fastboot getvar product 2>&1 | awk '
+        {
+            line=$0
+            gsub(/\r/, "", line)
+            sub(/^\(bootloader\) /, "", line)
+            if (line ~ /^product: /) {
+                sub(/^product: /, "", line)
+                print line
+                exit
+            }
+        }
+    ' || true)
+    if [ "$product" != "lapis" ]; then
+        echo "Refusing to flash: product is '${product:-unknown}', expected lapis." >&2
+        exit 1
+    fi
+}
+
+current_slot() {
+    local slot
+    slot=$(fastboot getvar current-slot 2>&1 | awk '
+        {
+            line=$0
+            gsub(/\r/, "", line)
+            sub(/^\(bootloader\) /, "", line)
+            if (line ~ /^current-slot: /) {
+                sub(/^current-slot: /, "", line)
+                print line
+                exit
+            }
+        }
+    ' || true)
+    slot=$(printf '%s' "$slot" | tr '[:upper:]' '[:lower:]')
+    case "$slot" in
+        a|b) printf '%s\n' "$slot" ;;
+        *)
+            echo "Refusing to flash: current-slot is '${slot:-unknown}'." >&2
+            exit 1
+            ;;
+    esac
+}
+
+verify_checksums() {
+    if [ -f SHA256SUMS ]; then
+        sha256sum -c SHA256SUMS
+    fi
+}
+
 echo "Fedora - Lenovo Yoga Tab Plus (lapis) — single boot"
 echo "  silicium.img      -> boot_a"
 echo "  fedora_esp.raw    -> pstoredump"
@@ -297,7 +475,15 @@ echo "Slot B, dtbo_b, vbmeta_b, and linuxboot are not written."
 read -r -p "Type yes to flash: " answer
 [ "$answer" = "yes" ] || { echo "Cancelled."; exit 1; }
 
-fastboot devices | grep -q . || { echo "No fastboot device." >&2; exit 1; }
+require_one_fastboot_device
+require_product_lapis
+slot=$(current_slot) || exit 1
+if [ "$slot" = "b" ]; then
+    echo "Refusing to flash: current-slot is b. This script writes userdata." >&2
+    echo "Leave the slot change to fastboot set_active a, then run this again." >&2
+    exit 1
+fi
+verify_checksums
 fastboot flash boot_a silicium.img
 fastboot flash pstoredump fedora_esp.raw
 fastboot flash lenovocust fedora_boot.raw
@@ -314,6 +500,66 @@ cat > "$OUTPUT_DIR/flash-multiboot.sh" <<'MFLASH'
 set -euo pipefail
 cd "$(dirname "$0")"
 
+require_one_fastboot_device() {
+    local count
+    count=$(fastboot devices | awk 'NF { n++ } END { print n+0 }')
+    if [ "$count" -ne 1 ]; then
+        echo "Refusing to flash: expected one fastboot device, found ${count}." >&2
+        fastboot devices >&2 || true
+        exit 1
+    fi
+}
+
+require_product_lapis() {
+    local product
+    product=$(fastboot getvar product 2>&1 | awk '
+        {
+            line=$0
+            gsub(/\r/, "", line)
+            sub(/^\(bootloader\) /, "", line)
+            if (line ~ /^product: /) {
+                sub(/^product: /, "", line)
+                print line
+                exit
+            }
+        }
+    ' || true)
+    if [ "$product" != "lapis" ]; then
+        echo "Refusing to flash: product is '${product:-unknown}', expected lapis." >&2
+        exit 1
+    fi
+}
+
+current_slot() {
+    local slot
+    slot=$(fastboot getvar current-slot 2>&1 | awk '
+        {
+            line=$0
+            gsub(/\r/, "", line)
+            sub(/^\(bootloader\) /, "", line)
+            if (line ~ /^current-slot: /) {
+                sub(/^current-slot: /, "", line)
+                print line
+                exit
+            }
+        }
+    ' || true)
+    slot=$(printf '%s' "$slot" | tr '[:upper:]' '[:lower:]')
+    case "$slot" in
+        a|b) printf '%s\n' "$slot" ;;
+        *)
+            echo "Refusing to flash: current-slot is '${slot:-unknown}'." >&2
+            exit 1
+            ;;
+    esac
+}
+
+verify_checksums() {
+    if [ -f SHA256SUMS ]; then
+        sha256sum -c SHA256SUMS
+    fi
+}
+
 read -r -p "Rootfs partition name (LINUX_NAME): " ROOT_PART
 [ -n "$ROOT_PART" ] || { echo "A partition name is required." >&2; exit 1; }
 case "$ROOT_PART" in
@@ -321,7 +567,7 @@ case "$ROOT_PART" in
         echo "Use a short lowercase name." >&2
         exit 1
         ;;
-    userdata|linuxboot|lenovocust|pstoredump|boot|boot_a|boot_b|dtbo|dtbo_a|dtbo_b|vbmeta|vbmeta_a|vbmeta_b|vbmeta_system|vbmeta_system_a|vbmeta_system_b|persist|fsg|fsc|modemst1|modemst2|metadata|super|xbl|xbl_a|xbl_b|abl|abl_a|abl_b)
+    userdata|linuxboot|lenovocust|pstoredump|boot|boot_a|boot_b|dtbo|dtbo_a|dtbo_b|vbmeta|vbmeta_a|vbmeta_b|vbmeta_system|vbmeta_system_a|vbmeta_system_b|persist|fsg|fsc|modemst1|modemst2|metadata|super|xbl|xbl_a|xbl_b|abl|abl_a|abl_b|misc|frp|ddr|devinfo|logfs|splash|vendor_boot*|init_boot*|recovery*|tz*|hyp*|aop*|uefi*|keymaster*|devcfg*|modem*|dsp*)
         echo "$ROOT_PART is not a Linux rootfs target." >&2
         exit 1
         ;;
@@ -329,20 +575,26 @@ esac
 
 echo
 echo "Fedora - Lenovo Yoga Tab Plus (lapis) — multiboot"
-echo "  silicium.img      -> boot_a"
-echo "  fedora_esp.raw    -> pstoredump"
-echo "  fedora_linuxboot.raw -> linuxboot"
-echo "  fedora_rootfs.raw -> $ROOT_PART"
+echo "  silicium.img           -> boot_a"
+echo "  fedora_esp_multiboot.raw -> pstoredump"
+echo "  fedora_linuxboot.raw   -> linuxboot"
+echo "  fedora_rootfs.raw      -> $ROOT_PART"
 echo "  erase dtbo_a"
-echo "  vbmeta_stock.img  -> vbmeta_a, verity and verification off"
+echo "  vbmeta_stock.img       -> vbmeta_a, verity and verification off"
 echo
 echo "userdata is not written. Slot B, dtbo_b, vbmeta_b, and lenovocust are not written."
 read -r -p "Type yes to flash: " answer
 [ "$answer" = "yes" ] || { echo "Cancelled."; exit 1; }
 
-fastboot devices | grep -q . || { echo "No fastboot device." >&2; exit 1; }
+require_one_fastboot_device
+require_product_lapis
+slot=$(current_slot) || exit 1
+if [ "$slot" = "b" ]; then
+    echo "current-slot is b. userdata is not written."
+fi
+verify_checksums
 fastboot flash boot_a silicium.img
-fastboot flash pstoredump fedora_esp.raw
+fastboot flash pstoredump fedora_esp_multiboot.raw
 fastboot flash linuxboot fedora_linuxboot.raw
 fastboot flash "$ROOT_PART" fedora_rootfs.raw
 fastboot erase dtbo_a
@@ -358,6 +610,7 @@ kernel=${KERNEL_VER:-unknown}
 hostname=lapis
 root_label=$ROOTFS_LABEL
 boot_label=$BOOT_LABEL
+linuxboot_label=$LINUXBOOT_LABEL
 esp_label=$ESP_LABEL
 cmdline=$CMDLINE
 silicium_sha256=$SILICIUM_SHA256
@@ -371,6 +624,7 @@ echo "=== Generating checksums ==="
         silicium.img \
         vbmeta_stock.img \
         fedora_esp.raw \
+        fedora_esp_multiboot.raw \
         fedora_boot.raw \
         fedora_linuxboot.raw \
         fedora_rootfs.raw \

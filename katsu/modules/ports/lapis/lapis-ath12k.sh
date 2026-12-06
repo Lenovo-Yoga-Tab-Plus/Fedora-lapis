@@ -1623,11 +1623,68 @@ AwAAAAAAAAAAAAAArVkBACEAAAAAAAAAAAAAAAEAAAAAAAAAWNyO75HhqHoODhcG/q5UTEOiQr60
 B64
 install -m 0644 /usr/lib/lapis/ath12k-board.bin "$FW/board.bin"
 
-for held in board-2.bin board-2.bin.xz board-2.bin.zst board.bin.xz board.bin.zst; do
-    if [[ -e $FW/$held ]]; then
-        mv "$FW/$held" "$FW/$held.upstream-hold"
+# atheros-firmware owns the upstream board files. A later dnf upgrade puts
+# board-2.bin.xz and board.bin.xz back, and ath12k prefers those over
+# tb520fu/. This script hides them again. Missing files are success.
+install -Dm755 /dev/stdin /usr/libexec/lapis-ath12k-hold <<'EOF'
+#!/bin/bash
+set -euo pipefail
+FW=/usr/lib/firmware/ath12k/WCN7850/hw2.0
+BOARD=/usr/lib/lapis/ath12k-board.bin
+if [[ ! -d $FW ]]; then
+    exit 0
+fi
+if [[ -s $BOARD ]]; then
+    install -m 0644 "$BOARD" "$FW/board.bin"
+fi
+for name in board-2.bin board-2.bin.xz board-2.bin.zst board.bin.xz board.bin.zst; do
+    src=$FW/$name
+    if [[ ! -e $src && ! -L $src ]]; then
+        continue
     fi
+    dest=$FW/$name.upstream-hold
+    rm -f "$dest"
+    mv -f "$src" "$dest"
 done
+exit 0
+EOF
+install -Dm644 /dev/stdin /usr/lib/systemd/system/lapis-ath12k-hold.service <<'EOF'
+[Unit]
+Description=Hide upstream ath12k board files
+After=local-fs.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/lapis-ath12k-hold
+
+[Install]
+WantedBy=multi-user.target
+EOF
+install -Dm644 /dev/stdin /usr/lib/systemd/system/lapis-ath12k-hold.path <<'EOF'
+[Unit]
+Description=Re-hide ath12k board files when atheros-firmware restores them
+
+[Path]
+PathExists=/usr/lib/firmware/ath12k/WCN7850/hw2.0/board-2.bin
+PathExists=/usr/lib/firmware/ath12k/WCN7850/hw2.0/board-2.bin.xz
+PathExists=/usr/lib/firmware/ath12k/WCN7850/hw2.0/board-2.bin.zst
+PathExists=/usr/lib/firmware/ath12k/WCN7850/hw2.0/board.bin.xz
+PathExists=/usr/lib/firmware/ath12k/WCN7850/hw2.0/board.bin.zst
+Unit=lapis-ath12k-hold.service
+
+[Install]
+WantedBy=multi-user.target
+EOF
+# dnf5 runs this when the actions plugin is installed. The oneshot and the
+# path unit do the same work when that plugin is absent.
+install -Dm644 /dev/stdin /etc/dnf/libdnf5-plugins/actions.d/lapis-ath12k.actions <<'EOF'
+post_transaction:atheros-firmware*:in::/usr/libexec/lapis-ath12k-hold
+EOF
+install -Dm644 /dev/stdin /etc/dnf/plugins/post-transaction-actions.d/lapis-ath12k.action <<'EOF'
+atheros-firmware*:in:/usr/libexec/lapis-ath12k-hold
+EOF
+/usr/libexec/lapis-ath12k-hold
+systemctl enable lapis-ath12k-hold.service lapis-ath12k-hold.path
 
 test -s "$DEST/amss.bin"
 test -s "$DEST/m3.bin"

@@ -23,6 +23,10 @@ scripts:
       priority: 50
       name: Enable lapis services
       file: lapis-services-plasma.sh
+    - id: lapis-usb0
+      priority: 51
+      name: Configure USB gadget networking
+      file: lapis-usb0-nm.sh
     - id: lapis-firstboot
       priority: 55
       name: Install first-boot setup wizard

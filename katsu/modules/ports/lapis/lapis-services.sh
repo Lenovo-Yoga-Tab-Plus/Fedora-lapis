@@ -34,7 +34,9 @@ systemctl enable lapis-usb-gadget.service
 # Stays installed, and does not start until /etc/lapis/adbd-allow exists.
 systemctl enable lapis-adbd.service
 systemctl enable lapis-charge.service || true
-# mark-boot-successful.service ships enabled from lapis-utils.
-systemctl enable mark-boot-successful.service || true
+# mark-boot-successful.service ships in lapis-utils. --skip-unavailable must
+# not hide a missing package: the slot retry counter hits 0 without this unit.
+rpm -q lapis-utils >/dev/null
+systemctl enable mark-boot-successful.service
 systemctl enable lapis-qtee.service
 systemctl enable lapis-gk-state.service || true

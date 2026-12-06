@@ -9,17 +9,22 @@ Device packages come from the sibling `lapis-pkgs` repository.
 | `silicium.img` | `boot_a` | 96 MB |
 | `fedora_esp.raw` | `pstoredump` | 128 MB, FAT16, 4096-byte sectors |
 | `fedora_boot.raw` | `lenovocust` | 256 MiB, label `boot`. The stock volume is 300 MiB |
-| `fedora_linuxboot.raw` | `linuxboot` | 1 GiB, the same filesystem grown. Multiboot only |
+| `fedora_linuxboot.raw` | `linuxboot` | 1 GiB, label `linuxboot`. Multiboot only |
+| `fedora_esp_multiboot.raw` | `pstoredump` | Same ESP, pointed at the `linuxboot` filesystem. Multiboot only |
 | `fedora_rootfs.raw` | `userdata`, or `LINUX_NAME` for multiboot | label `fedora-lapis` |
 | `vbmeta_stock.img` | `vbmeta_a` | signed stock vbmeta, the same bytes as `vbmeta_b`, written with verity and verification off |
 
-`flash.sh` is the single-boot path. It writes `boot_a`, `pstoredump`, `lenovocust`, and `userdata`, erases `dtbo_a`, and writes `vbmeta_stock.img` to `vbmeta_a` with verity and verification disabled. `flash-multiboot.sh` writes `fedora_linuxboot.raw` to `linuxboot`, asks for `LINUX_NAME`, and writes the root image there instead of `userdata`. Neither script writes `dtbo_b`, `vbmeta_b`, or slot B, and neither calls `set_active`. `pstoredump` is shared with the EndeavourOS install, so flashing this image replaces that EFI volume.
+`flash.sh` is the single-boot path. It writes `boot_a`, `pstoredump`, `lenovocust`, and `userdata`, erases `dtbo_a`, and writes `vbmeta_stock.img` to `vbmeta_a` with verity and verification disabled. `flash-multiboot.sh` writes `fedora_esp_multiboot.raw` to `pstoredump`, `fedora_linuxboot.raw` to `linuxboot`, asks for `LINUX_NAME`, and writes the root image there instead of `userdata`. Neither script writes `dtbo_b`, `vbmeta_b`, or slot B, and neither calls `set_active`. Single boot refuses to write `userdata` while the active slot is B. `pstoredump` is shared with the EndeavourOS install, so flashing this image replaces that EFI volume.
+
+`lenovocust` is labeled `boot`. `linuxboot` is labeled `linuxboot`, with its own filesystem UUID. GRUB on each image searches for its own label, and the root filesystem mounts whichever label the booted command line names.
 
 GRUB loads `/Image` and `/dtbs/qcom/sm8650-lenovo-tb520fu.dtb` from the boot filesystem. The kernel command line is:
 
 ```
 root=LABEL=fedora-lapis rw rootwait boot=LABEL=boot console=tty0 quiet splash plymouth.force-scale=2 mem_sleep_default=s2idle
 ```
+
+Single boot uses that command line. Multiboot uses `boot=LABEL=linuxboot` on the `linuxboot` filesystem.
 
 The Silicium image in `assets/silicium.img` is the RELEASE build that boots this tablet.
 
@@ -46,7 +51,7 @@ make image
 
 ## First boot
 
-GNOME runs `gnome-initial-setup`. Plasma uses the login screen and a create-user dialog. Root password is `root`. Hostname is `lapis`. After the first successful boot, `mark-boot-successful.service` marks slot A successful.
+GNOME runs `gnome-initial-setup` with the root account locked. Plasma signs in as root once, password `root`, so the create-user dialog can run. That dialog locks root after the account exists. Cancelling it brings the dialog back instead of leaving the root desktop. Hostname is `lapis`. After the first successful boot, `mark-boot-successful.service` marks slot A successful.
 
 ## Status
 

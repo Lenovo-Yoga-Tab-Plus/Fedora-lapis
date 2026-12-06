@@ -13,10 +13,12 @@ EOF
 
 # fedora-repos and terra-release install their own repo files after the
 # build repos. Keep qrtr and hexagonrpc available only from lapis-pkgs,
-# including on a later dnf upgrade.
+# and keep Fedora's kernel* packages out of /boot, including on a later
+# dnf upgrade. lapis-pkgs.repo is not rewritten, so kernel-lapis stays.
 python3 - <<'PY'
 import pathlib
 root = pathlib.Path("/etc/yum.repos.d")
+wanted = ("qrtr", "hexagonrpc", "kernel*")
 for path in sorted(root.glob("*.repo")):
     if path.name == "lapis-pkgs.repo":
         continue
@@ -29,7 +31,7 @@ for path in sorted(root.glob("*.repo")):
     def flush():
         global section, has_exclude, in_section
         if in_section and not has_exclude:
-            section.append("excludepkgs=qrtr hexagonrpc")
+            section.append("excludepkgs=" + " ".join(wanted))
         out.extend(section)
         section = []
         has_exclude = False
@@ -42,7 +44,7 @@ for path in sorted(root.glob("*.repo")):
             continue
         if in_section and line.startswith("excludepkgs="):
             pkgs = line.split("=", 1)[1].replace(",", " ").split()
-            for name in ("qrtr", "hexagonrpc"):
+            for name in wanted:
                 if name not in pkgs:
                     pkgs.append(name)
             section.append("excludepkgs=" + " ".join(pkgs))
