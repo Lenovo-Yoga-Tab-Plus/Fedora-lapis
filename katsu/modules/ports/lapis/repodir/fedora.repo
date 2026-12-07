@@ -10,4 +10,4 @@ gpgcheck=0
 skip_if_unavailable=False
 # Fedora's qrtr 1.2 dropped qrtr-ns. Terra's hexagonrpc waits for a
 # firmware loader this image does not have. The lapis builds stay.
-excludepkgs=qrtr hexagonrpc kernel*
+excludepkgs=qrtr hexagonrpc libcamera* kernel*

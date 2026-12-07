@@ -18,7 +18,7 @@ EOF
 python3 - <<'PY'
 import pathlib
 root = pathlib.Path("/etc/yum.repos.d")
-wanted = ("qrtr", "hexagonrpc", "kernel*")
+wanted = ("qrtr", "hexagonrpc", "libcamera*", "kernel*")
 for path in sorted(root.glob("*.repo")):
     if path.name == "lapis-pkgs.repo":
         continue

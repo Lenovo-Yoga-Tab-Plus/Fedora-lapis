@@ -6,4 +6,4 @@ metadata_expire=14d
 type=rpm-md
 gpgcheck=0
 repo_gpgcheck=0
-excludepkgs=qrtr hexagonrpc kernel*
+excludepkgs=qrtr hexagonrpc libcamera* kernel*
