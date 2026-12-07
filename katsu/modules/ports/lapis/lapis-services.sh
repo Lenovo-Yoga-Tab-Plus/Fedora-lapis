@@ -40,3 +40,9 @@ rpm -q lapis-utils >/dev/null
 systemctl enable mark-boot-successful.service
 systemctl enable lapis-qtee.service
 systemctl enable lapis-gk-state.service || true
+
+# Lapis uses a static grub.cfg without grubenv; mark-boot-successful.service
+# already handles A/B slot marking via lapis-slot.
+mkdir -p /etc/systemd/user
+ln -sf /dev/null /etc/systemd/user/grub-boot-success.timer
+ln -sf /dev/null /etc/systemd/user/grub-boot-success.service
