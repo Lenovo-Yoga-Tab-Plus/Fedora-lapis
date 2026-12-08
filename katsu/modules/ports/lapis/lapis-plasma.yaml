@@ -52,7 +52,7 @@ dnf:
   options:
     - --setopt=cachedir=/var/cache/dnf
     - --nogpgcheck
-    - --setopt=keepcache=True
+    - --setopt=keepcache=False
     - --setopt=tsflags=
     - --setopt=max_parallel_downloads=20
     - --setopt=install_weak_deps=True
