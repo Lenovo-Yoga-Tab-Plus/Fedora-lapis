@@ -34,9 +34,28 @@ if [ -z "$KERNEL_VER" ]; then
     echo "no kernel modules directory; refusing to build without an initramfs" >&2
     exit 1
 fi
-dracut --force --add plymouth --kver "$KERNEL_VER" "/boot/initramfs-${KERNEL_VER}.img"
+if [ ! -f /usr/lib/dracut/dracut.conf.d/10-lapis.conf ]; then
+    echo "lapis-dracut did not install /usr/lib/dracut/dracut.conf.d/10-lapis.conf" >&2
+    exit 1
+fi
+# The disk and panel drivers are built into kernel-lapis (matching 10-lapis.conf
+# and lapis-refresh-initramfs). Pass --no-hostonly --no-kernel explicitly so
+# dracut-config-generic cannot pull kernel modules into the initramfs.
+dracut --force --no-hostonly --no-kernel --add plymouth \
+    --omit "firmware kernel-modules kernel-modules-extra kernel-network-modules bluetooth crypt systemd-cryptsetup dm lvm mdraid multipath nfs nbd iscsi fcoe fips cifs qemu qemu-net hwdb resume qcom-adsp devicetree-firmware" \
+    --kver "$KERNEL_VER" "/boot/initramfs-${KERNEL_VER}.img"
 if [ ! -s "/boot/initramfs-${KERNEL_VER}.img" ]; then
     echo "dracut did not produce an initramfs" >&2
+    exit 1
+fi
+INITRAMFS_BYTES="$(stat -c '%s' "/boot/initramfs-${KERNEL_VER}.img")"
+echo "Initramfs size: ${INITRAMFS_BYTES} bytes"
+if [ "$INITRAMFS_BYTES" -lt 262144 ]; then
+    echo "Dracut initramfs is unexpectedly small (${INITRAMFS_BYTES} bytes)" >&2
+    exit 1
+fi
+if [ "$INITRAMFS_BYTES" -gt 50331648 ]; then
+    echo "Dracut initramfs is larger than 48 MiB (${INITRAMFS_BYTES} bytes); kernel modules may have leaked into the initramfs" >&2
     exit 1
 fi
 cp -f "/boot/initramfs-${KERNEL_VER}.img" "/boot/${INITRAMFS_STABLE}"
