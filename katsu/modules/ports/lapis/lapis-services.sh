@@ -9,7 +9,11 @@ if ! authselect current | grep -q with-fingerprint; then
 fi
 grep -q with-fingerprint /etc/authselect/authselect.conf
 
-systemctl enable sshd NetworkManager bluetooth systemd-resolved systemd-timesyncd
+systemctl enable NetworkManager bluetooth systemd-resolved systemd-timesyncd
+# Public images leave sshd disabled (matches EndeavourOS and security policy).
+systemctl disable sshd.service || true
+# Do not block boot waiting for Wi-Fi on a tablet.
+systemctl mask NetworkManager-wait-online.service
 
 mkdir -p /etc/NetworkManager/conf.d
 rm -f /etc/NetworkManager/conf.d/wifi-iwd.conf
