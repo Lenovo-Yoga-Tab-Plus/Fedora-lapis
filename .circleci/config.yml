@@ -10,6 +10,10 @@ parameters:
 
 jobs:
   build_image:
+    parameters:
+      variant:
+        type: enum
+        enum: ["plasma", "gnome"]
     machine:
       image: ubuntu-2204:current
     resource_class: arm.large
@@ -25,39 +29,25 @@ jobs:
           name: Build Fedora builder image
           no_output_timeout: 30m
           command: docker build -t fedora-lapis-builder .
-      - when:
-          condition: << pipeline.parameters.build_gnome >>
-          steps:
-            - run:
-                name: Build Fedora GNOME image
-                no_output_timeout: 180m
-                command: |
-                  mkdir -p output
-                  docker run --rm --privileged \
-                    -v "$PWD/output:/build/output" \
-                    -v /dev:/dev \
-                    -e "BUILD_GIT_REV=${CIRCLE_SHA1}" \
-                    -e "BUILD_VARIANTS=gnome" \
-                    fedora-lapis-builder
-      - when:
-          condition: << pipeline.parameters.build_plasma >>
-          steps:
-            - run:
-                name: Build Fedora Plasma image
-                no_output_timeout: 180m
-                command: |
-                  mkdir -p output
-                  docker run --rm --privileged \
-                    -v "$PWD/output:/build/output" \
-                    -v /dev:/dev \
-                    -e "BUILD_GIT_REV=${CIRCLE_SHA1}" \
-                    -e "BUILD_VARIANTS=plasma" \
-                    fedora-lapis-builder
       - run:
-          name: Summarize build artifacts
+          name: Build Fedora << parameters.variant >> image
+          no_output_timeout: 180m
           command: |
+            mkdir -p output
+            docker run --rm --privileged \
+              -v "$PWD/output:/build/output" \
+              -v /dev:/dev \
+              -e "BUILD_GIT_REV=${CIRCLE_SHA1}" \
+              -e "BUILD_VARIANTS=<< parameters.variant >>" \
+              fedora-lapis-builder
+      - run:
+          name: Clean unpacked output and summarize artifacts
+          command: |
+            # Remove unpacked raw image directories before artifact upload;
+            # the release ZIP already bundles all images, flash scripts, and SHA256SUMS.
+            find output -mindepth 1 -maxdepth 1 -type d -exec rm -rf {} +
             echo "Generated images:"
-            ls -lh output/ 2>/dev/null || true
+            ls -lh output/*.zip
             for zip in output/*.zip; do
               [ -f "$zip" ] || continue
               echo
@@ -68,6 +58,15 @@ jobs:
           path: output
 
 workflows:
-  build:
+  build_plasma:
+    when: << pipeline.parameters.build_plasma >>
     jobs:
-      - build_image
+      - build_image:
+          name: build_plasma
+          variant: plasma
+  build_gnome:
+    when: << pipeline.parameters.build_gnome >>
+    jobs:
+      - build_image:
+          name: build_gnome
+          variant: gnome
