@@ -36,6 +36,7 @@ dnf:
     - libcamera-ipa
     - libcamera-tools
     - libcamera-gstreamer
+    - pipewire-plugin-libcamera
 
     # Sensors
     - hexagonrpc
@@ -45,7 +46,9 @@ dnf:
 
     # GPU, display, wireless
     - mesa-dri-drivers
+    - mesa-va-drivers
     - mesa-vulkan-drivers
+    - libva-utils
     - libglvnd-glx
     - wireless-regdb
     - bluez
@@ -53,6 +56,10 @@ dnf:
     # Power management
     - tuned
     - tuned-ppd
+
+    # Optional Android container support (kernel binderfs + waydroid.conf are
+    # already enabled; uncomment to pre-install Waydroid in the image):
+    # - waydroid
 
   exclude:
     - kernel
