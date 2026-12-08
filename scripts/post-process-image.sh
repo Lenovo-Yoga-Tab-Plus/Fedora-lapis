@@ -159,6 +159,10 @@ configfile (\$boot)/grub2/grub.cfg
 EOF
 printf '%s\n' "$CMDLINE" > "$ROOT_MNT/etc/cmdline"
 
+# This rootfs is assembled on Ubuntu CI, so it has no SELinux labels.
+# /.autorelabel makes the first boot relabel before enforcing policy.
+touch "$ROOT_MNT/.autorelabel"
+
 umount "$ROOT_MNT"
 rmdir "$ROOT_MNT"
 ROOT_MNT=""
@@ -463,6 +467,63 @@ verify_checksums() {
     fi
 }
 
+fastboot_var() {
+    local name="$1" line
+    line="$(fastboot getvar "$name" 2>&1 | tr -d '\r' | sed 's/^(bootloader) //' || true)"
+    printf '%s\n' "$line" | awk -v name="$name" 'index($0, name ":") == 1 {
+        val = substr($0, length(name) + 2)
+        gsub(/[[:space:]]/, "", val)
+        print val
+        exit
+    }'
+}
+
+file_size_bytes() {
+    local path="$1"
+    if [ ! -f "$path" ]; then
+        echo "Missing image file: $path" >&2
+        exit 1
+    fi
+    if stat -c '%s' "$path" >/dev/null 2>&1; then
+        stat -c '%s' "$path"
+    else
+        stat -f '%z' "$path"
+    fi
+}
+
+parse_fastboot_size_bytes() {
+    local raw="$1" hex bytes
+    raw="$(printf '%s' "$raw" | tr '[:upper:]' '[:lower:]')"
+    case "$raw" in
+        ''|0|0x0) return 1 ;;
+        0x*) hex="${raw#0x}" ;;
+        *) hex="$raw" ;;
+    esac
+    case "$hex" in
+        ''|*[!0-9a-f]*) return 1 ;;
+    esac
+    bytes="$((16#$hex))"
+    if [ "$bytes" -le 0 ]; then
+        return 1
+    fi
+    printf '%d\n' "$bytes"
+}
+
+require_partition_fits() {
+    local part="$1" image="$2" raw part_bytes img_bytes
+    img_bytes="$(file_size_bytes "$image")"
+    raw="$(fastboot_var "partition-size:${part}")"
+    if ! part_bytes="$(parse_fastboot_size_bytes "$raw")"; then
+        echo "Refusing to flash: partition '${part}' was not found (partition-size:${part}='${raw:-missing}')." >&2
+        exit 1
+    fi
+    if [ "$part_bytes" -lt "$img_bytes" ]; then
+        echo "Refusing to flash: '${image}' (${img_bytes} bytes) is larger than partition '${part}' (${part_bytes} bytes)." >&2
+        exit 1
+    fi
+    echo "Verified partition '${part}': ${part_bytes} bytes >= ${img_bytes} bytes (${image})."
+}
+
 echo "Fedora - Lenovo Yoga Tab Plus (lapis) — single boot"
 echo "  silicium.img      -> boot_a"
 echo "  fedora_esp.raw    -> pstoredump"
@@ -484,6 +545,10 @@ if [ "$slot" = "b" ]; then
     exit 1
 fi
 verify_checksums
+require_partition_fits boot_a silicium.img
+require_partition_fits pstoredump fedora_esp.raw
+require_partition_fits lenovocust fedora_boot.raw
+require_partition_fits userdata fedora_rootfs.raw
 fastboot flash boot_a silicium.img
 fastboot flash pstoredump fedora_esp.raw
 fastboot flash lenovocust fedora_boot.raw
@@ -560,6 +625,64 @@ verify_checksums() {
     fi
 }
 
+fastboot_var() {
+    local name="$1" line
+    line="$(fastboot getvar "$name" 2>&1 | tr -d '\r' | sed 's/^(bootloader) //' || true)"
+    printf '%s\n' "$line" | awk -v name="$name" 'index($0, name ":") == 1 {
+        val = substr($0, length(name) + 2)
+        gsub(/[[:space:]]/, "", val)
+        print val
+        exit
+    }'
+}
+
+file_size_bytes() {
+    local path="$1"
+    if [ ! -f "$path" ]; then
+        echo "Missing image file: $path" >&2
+        exit 1
+    fi
+    if stat -c '%s' "$path" >/dev/null 2>&1; then
+        stat -c '%s' "$path"
+    else
+        stat -f '%z' "$path"
+    fi
+}
+
+parse_fastboot_size_bytes() {
+    local raw="$1" hex bytes
+    raw="$(printf '%s' "$raw" | tr '[:upper:]' '[:lower:]')"
+    case "$raw" in
+        ''|0|0x0) return 1 ;;
+        0x*) hex="${raw#0x}" ;;
+        *) hex="$raw" ;;
+    esac
+    case "$hex" in
+        ''|*[!0-9a-f]*) return 1 ;;
+    esac
+    bytes="$((16#$hex))"
+    if [ "$bytes" -le 0 ]; then
+        return 1
+    fi
+    printf '%d\n' "$bytes"
+}
+
+require_partition_fits() {
+    local part="$1" image="$2" raw part_bytes img_bytes
+    img_bytes="$(file_size_bytes "$image")"
+    raw="$(fastboot_var "partition-size:${part}")"
+    if ! part_bytes="$(parse_fastboot_size_bytes "$raw")"; then
+        echo "Refusing to flash: partition '${part}' was not found (partition-size:${part}='${raw:-missing}')." >&2
+        echo "Create '${part}' in the GPT first before running flash-multiboot.sh." >&2
+        exit 1
+    fi
+    if [ "$part_bytes" -lt "$img_bytes" ]; then
+        echo "Refusing to flash: '${image}' (${img_bytes} bytes) is larger than partition '${part}' (${part_bytes} bytes)." >&2
+        exit 1
+    fi
+    echo "Verified partition '${part}': ${part_bytes} bytes >= ${img_bytes} bytes (${image})."
+}
+
 read -r -p "Rootfs partition name (LINUX_NAME): " ROOT_PART
 [ -n "$ROOT_PART" ] || { echo "A partition name is required." >&2; exit 1; }
 case "$ROOT_PART" in
@@ -593,6 +716,10 @@ if [ "$slot" = "b" ]; then
     echo "current-slot is b. userdata is not written."
 fi
 verify_checksums
+require_partition_fits boot_a silicium.img
+require_partition_fits pstoredump fedora_esp_multiboot.raw
+require_partition_fits linuxboot fedora_linuxboot.raw
+require_partition_fits "$ROOT_PART" fedora_rootfs.raw
 fastboot flash boot_a silicium.img
 fastboot flash pstoredump fedora_esp_multiboot.raw
 fastboot flash linuxboot fedora_linuxboot.raw
