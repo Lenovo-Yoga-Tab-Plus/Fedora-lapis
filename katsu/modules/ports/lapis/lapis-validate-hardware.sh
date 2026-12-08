@@ -105,12 +105,20 @@ grep -q plymouth.force-scale=2 /etc/cmdline || {
     echo "Kernel cmdline is missing plymouth.force-scale=2" >&2
     exit 1
 }
+grep -q qcom_scm.drop_uefi_rpmb_listener=1 /etc/cmdline || {
+    echo "Kernel cmdline is missing qcom_scm.drop_uefi_rpmb_listener=1" >&2
+    exit 1
+}
 grep -q '^DeviceScale=2' /etc/plymouth/plymouthd.conf || {
     echo "Plymouth DeviceScale is not 2" >&2
     exit 1
 }
 systemctl is-enabled lapis-qtee.service >/dev/null || {
     echo "lapis-qtee.service is not enabled" >&2
+    exit 1
+}
+systemctl is-enabled lapis-gk-state.service >/dev/null || {
+    echo "lapis-gk-state.service is not enabled" >&2
     exit 1
 }
 systemctl is-enabled lapis-ssc-resume.service >/dev/null || {

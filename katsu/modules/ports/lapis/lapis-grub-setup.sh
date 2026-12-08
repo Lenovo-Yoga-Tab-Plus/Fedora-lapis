@@ -3,7 +3,7 @@ set -euxo pipefail
 
 BOOT_LABEL="boot"
 ROOT_LABEL="fedora-lapis"
-CMDLINE="root=LABEL=${ROOT_LABEL} rw rootwait boot=LABEL=${BOOT_LABEL} console=tty0 quiet splash plymouth.force-scale=2 mem_sleep_default=s2idle"
+CMDLINE="root=LABEL=${ROOT_LABEL} rw rootwait boot=LABEL=${BOOT_LABEL} console=tty0 quiet splash plymouth.force-scale=2 mem_sleep_default=s2idle qcom_scm.drop_uefi_rpmb_listener=1"
 INITRAMFS_STABLE="initramfs-linux-lapis.img"
 DTB_NAME="sm8650-lenovo-tb520fu.dtb"
 
