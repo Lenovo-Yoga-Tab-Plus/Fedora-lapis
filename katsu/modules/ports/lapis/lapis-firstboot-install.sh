@@ -125,14 +125,28 @@ flock -n 9 || exit 0
 holding_lock=1
 
 dialog_backend() {
-    if command -v zenity >/dev/null 2>&1; then
-        printf '%s\n' zenity
-        return 0
-    fi
-    if command -v kdialog >/dev/null 2>&1; then
-        printf '%s\n' kdialog
-        return 0
-    fi
+    case "$LAPIS_FIRSTBOOT_DM" in
+        plasmalogin|sddm)
+            if command -v kdialog >/dev/null 2>&1; then
+                printf '%s\n' kdialog
+                return 0
+            fi
+            if command -v zenity >/dev/null 2>&1; then
+                printf '%s\n' zenity
+                return 0
+            fi
+            ;;
+        *)
+            if command -v zenity >/dev/null 2>&1; then
+                printf '%s\n' zenity
+                return 0
+            fi
+            if command -v kdialog >/dev/null 2>&1; then
+                printf '%s\n' kdialog
+                return 0
+            fi
+            ;;
+    esac
     return 1
 }
 
@@ -198,6 +212,12 @@ prompt_password() {
     done
 }
 
+valid_fullname() {
+    if printf '%s' "$1" | LC_ALL=C grep -q '[[:cntrl:]:]'; then
+        return 1
+    fi
+    return 0
+}
 valid_username() { printf '%s' "$1" | grep -Eq '^[a-z_][a-z0-9_-]*[$]?$'; }
 valid_hostname() { printf '%s' "$1" | grep -Eq '^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$'; }
 
@@ -208,6 +228,10 @@ while :; do
 
 This first-boot setup will create your user account, set the hostname, and then reboot into the normal login screen." || { sleep 1; continue; }
     fullname="$(prompt_optional_text 'Full name (optional):' '')" || { sleep 1; continue; }
+    if [ -n "$fullname" ] && ! valid_fullname "$fullname"; then
+        prompt_error "Full name cannot contain ':' or control characters."
+        continue
+    fi
     username="$(prompt_required_text 'Username:' '')" || { sleep 1; continue; }
     username="$(printf '%s' "$username" | tr '[:upper:]' '[:lower:]')"
     valid_username "$username" || { prompt_error "Invalid username."; continue; }
