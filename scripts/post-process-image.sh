@@ -524,6 +524,24 @@ require_partition_fits() {
     echo "Verified partition '${part}': ${part_bytes} bytes >= ${img_bytes} bytes (${image})."
 }
 
+# Older multiboot images labeled linuxboot as boot. Single-boot lenovocust
+# still uses LABEL=boot, and this script does not rewrite linuxboot.
+refuse_boot_label_collision() {
+    local other="$1" size answer
+    size="$(fastboot_var "partition-size:${other}")"
+    case "$size" in
+        ''|0|0x0|0x00000000|0x0000000000000000) return 0 ;;
+    esac
+    echo "${other} is present. Single-boot lenovocust is labeled boot, and ${other} is not rewritten." >&2
+    echo "If an older install left ${other} labeled boot, GRUB and lapis-boot-mount can open the wrong partition." >&2
+    echo "Confirm ${other} is labeled linuxboot (or bootold) before rebooting." >&2
+    read -r -p "Type ${other} to confirm it is not labeled boot: " answer
+    if [ "$answer" != "$other" ]; then
+        echo "Cancelled." >&2
+        exit 1
+    fi
+}
+
 echo "Fedora - Lenovo Yoga Tab Plus (lapis) — single boot"
 echo "  silicium.img      -> boot_a"
 echo "  fedora_esp.raw    -> pstoredump"
@@ -544,6 +562,7 @@ if [ "$slot" = "b" ]; then
     echo "Leave the slot change to fastboot set_active a, then run this again." >&2
     exit 1
 fi
+refuse_boot_label_collision linuxboot
 verify_checksums
 require_partition_fits boot_a silicium.img
 require_partition_fits pstoredump fedora_esp.raw
