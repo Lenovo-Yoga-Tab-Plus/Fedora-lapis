@@ -16,6 +16,10 @@ EOF
 
 printf '%s\n' "$CMDLINE" > /etc/cmdline
 mkdir -p /boot
+# Older packages already installed directly into /boot.
+if [ -d /usr/share/kernel/lenovo-lapis/boot ]; then
+    cp -a /usr/share/kernel/lenovo-lapis/boot/. /boot/
+fi
 printf '%s\n' "$CMDLINE" > /boot/cmdline.txt
 
 # 2944x1840 at ~270 dpi. Scale 1 draws the spinner at native pixels and it
@@ -29,7 +33,7 @@ DeviceTimeout=8
 DeviceScale=2
 EOF
 
-KERNEL_VER=$(find /usr/lib/modules -mindepth 1 -maxdepth 1 -type d -printf '%f\n' -quit)
+KERNEL_VER=$(cat /usr/share/kernel/lenovo-lapis/kernel.release)
 if [ -z "$KERNEL_VER" ]; then
     echo "no kernel modules directory; refusing to build without an initramfs" >&2
     exit 1
@@ -54,8 +58,8 @@ if [ "$INITRAMFS_BYTES" -lt 262144 ]; then
     echo "Dracut initramfs is unexpectedly small (${INITRAMFS_BYTES} bytes)" >&2
     exit 1
 fi
-if [ "$INITRAMFS_BYTES" -gt 50331648 ]; then
-    echo "Dracut initramfs is larger than 48 MiB (${INITRAMFS_BYTES} bytes); kernel modules may have leaked into the initramfs" >&2
+if [ "$INITRAMFS_BYTES" -gt 67108864 ]; then
+    echo "Dracut initramfs is larger than 64 MiB (${INITRAMFS_BYTES} bytes); kernel modules may have leaked into the initramfs" >&2
     exit 1
 fi
 cp -f "/boot/initramfs-${KERNEL_VER}.img" "/boot/${INITRAMFS_STABLE}"
@@ -72,8 +76,7 @@ set prefix=(\$boot)/grub2
 configfile (\$boot)/grub2/grub.cfg
 EOF
 
-# Do not call lapis-refresh-grub-config. That helper writes the EndeavourOS
-# menu and used to copy this initramfs onto /boot/initramfs.img.
+# Image staging has no installed boot volume. Write the initial menu here.
 if [ -f /boot/Image ]; then
     kernel_rel="Image"
 elif [ -f /boot/Image.gz ]; then

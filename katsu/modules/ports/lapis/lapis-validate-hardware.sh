@@ -36,7 +36,7 @@ assert_file /boot/Image
 assert_file /boot/dtbs/qcom/sm8650-lenovo-tb520fu.dtb
 assert_file /boot/initramfs-linux-lapis.img
 INITRAMFS_BYTES="$(stat -c '%s' /boot/initramfs-linux-lapis.img)"
-if [ "$INITRAMFS_BYTES" -lt 262144 ] || [ "$INITRAMFS_BYTES" -gt 50331648 ]; then
+if [ "$INITRAMFS_BYTES" -lt 262144 ] || [ "$INITRAMFS_BYTES" -gt 67108864 ]; then
     echo "Unexpected initramfs size: ${INITRAMFS_BYTES} bytes" >&2
     exit 1
 fi

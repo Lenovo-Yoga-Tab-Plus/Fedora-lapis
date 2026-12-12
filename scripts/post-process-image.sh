@@ -92,7 +92,7 @@ mount "$ROOT_PART" "$MNT"
 mkdir -p "$MNT/boot"
 mount "$BOOT_PART" "$MNT/boot"
 
-KERNEL_VER=$(find "$MNT/usr/lib/modules" -mindepth 1 -maxdepth 1 -type d -printf '%f\n' -quit || true)
+KERNEL_VER=$(cat "$MNT/usr/share/kernel/lenovo-lapis/kernel.release")
 echo "Kernel version: ${KERNEL_VER:-missing}"
 INITRAMFS="$MNT/boot/initramfs-${KERNEL_VER}.img"
 if [ -z "$KERNEL_VER" ] || [ ! -s "$INITRAMFS" ]; then
@@ -194,7 +194,7 @@ fi
 cp "$KERNEL_IMAGE" "$BOOT_MNT/Image"
 [ -n "$KERNEL_IMAGE_GZ" ] && [ -f "$KERNEL_IMAGE_GZ" ] && cp "$KERNEL_IMAGE_GZ" "$BOOT_MNT/Image.gz"
 cp "$INITRAMFS" "$BOOT_MNT/initramfs-$KERNEL_VER.img"
-cp "$INITRAMFS" "$BOOT_MNT/$INITRAMFS_STABLE"
+ln "$BOOT_MNT/initramfs-$KERNEL_VER.img" "$BOOT_MNT/$INITRAMFS_STABLE"
 if [ ! -s "$BOOT_MNT/$INITRAMFS_STABLE" ]; then
     echo "ERROR: initramfs was not copied onto the boot image" >&2
     exit 1
