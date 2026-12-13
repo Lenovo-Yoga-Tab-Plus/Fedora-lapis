@@ -84,13 +84,93 @@ EOF
 }
 
 # GNOME: native gnome-initial-setup via GDM (same as openSUSE-lapis).
-# Root is locked. Plasma autologins as root once so the dialog can create
-# the user. Cancelling that dialog starts it again. The dialog locks root
-# after the account exists.
+# Root stays locked on every variant. Plasma autologins an unprivileged
+# temporary setup account (lapis-setup) whose sole privilege is a scoped
+# root helper that creates the real account, removes lapis-setup, and reboots.
 if [ "$FIRSTBOOT_DM" = gdm ]; then
     enable_gnome_initial_setup
     exit 0
 fi
+
+install -d /usr/local/libexec
+install -Dm755 /dev/stdin /usr/local/libexec/lapis-firstboot-apply <<'APPLY_EOF'
+#!/bin/sh
+set -eu
+
+STATE_DIR=/var/lib/lapis-firstboot
+SENTINEL="$STATE_DIR/needs-setup"
+SETUP_USER=lapis-setup
+DEFAULT_SHELL="/bin/bash"
+LAPIS_FIRSTBOOT_DM="$(cat /etc/lapis-firstboot-dm 2>/dev/null || printf '%s' sddm)"
+
+[ "$(id -u)" -eq 0 ] || exit 1
+[ -f "$SENTINEL" ] || exit 0
+
+if [ "${1:-}" = "--abort" ]; then
+    case "$LAPIS_FIRSTBOOT_DM" in
+        plasmalogin) systemctl restart --no-block plasmalogin.service ;;
+        sddm) systemctl restart --no-block sddm.service ;;
+        gdm) systemctl restart --no-block gdm.service ;;
+    esac
+    exit 0
+fi
+
+IFS= read -r username || exit 1
+IFS= read -r fullname || exit 1
+IFS= read -r hostname || exit 1
+IFS= read -r password || exit 1
+
+printf '%s' "$username" | grep -Eq '^[a-z_][a-z0-9_-]*$' || exit 1
+[ "$username" != "root" ] && [ "$username" != "$SETUP_USER" ] || exit 1
+! id "$username" >/dev/null 2>&1 || exit 1
+if [ -n "$fullname" ] && printf '%s' "$fullname" | LC_ALL=C grep -q '[[:cntrl:]:]'; then
+    exit 1
+fi
+printf '%s' "$hostname" | grep -Eq '^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$' || exit 1
+[ -n "$password" ] || exit 1
+
+if [ -n "$fullname" ]; then
+    useradd -m -G wheel -s "$DEFAULT_SHELL" -c "$fullname" "$username"
+else
+    useradd -m -G wheel -s "$DEFAULT_SHELL" "$username"
+fi
+
+printf '%s:%s\n' "$username" "$password" | chpasswd
+passwd -l root
+printf '%s\n' "$hostname" > /etc/hostname
+cat > /etc/hosts <<HOSTS
+127.0.0.1 localhost
+::1 localhost
+127.0.1.1 $hostname.localdomain $hostname
+HOSTS
+
+case "$LAPIS_FIRSTBOOT_DM" in
+    plasmalogin) rm -f /etc/plasmalogin.conf.d/10-firstboot-autologin.conf /etc/plasmalogin.conf.d/05-default-session.conf ;;
+    sddm) rm -f /etc/sddm.conf.d/10-firstboot-autologin.conf ;;
+    gdm) rm -f /etc/gdm/custom.conf.d/10-firstboot-autologin.conf ;;
+esac
+
+rm -f /etc/sudoers.d/99-lapis-firstboot "$SENTINEL" /etc/lapis-firstboot-dm
+rm -f "/home/$SETUP_USER/.config/autostart/lapis-firstboot-setup.desktop"
+usermod -L -e 1 -s /usr/sbin/nologin "$SETUP_USER" 2>/dev/null || true
+
+cat > /etc/systemd/system/lapis-firstboot-cleanup.service <<'CLEANUP_EOF'
+[Unit]
+Description=Remove temporary Lapis first-boot setup account
+After=local-fs.target
+
+[Service]
+Type=oneshot
+ExecStart=/bin/sh -c 'userdel -r lapis-setup 2>/dev/null || true; rm -rf /var/lib/lapis-firstboot /usr/local/bin/lapis-firstboot-setup /usr/local/libexec/lapis-firstboot-apply /etc/systemd/system/multi-user.target.wants/lapis-firstboot-cleanup.service /etc/systemd/system/lapis-firstboot-cleanup.service'
+
+[Install]
+WantedBy=multi-user.target
+CLEANUP_EOF
+mkdir -p /etc/systemd/system/multi-user.target.wants
+ln -sf ../lapis-firstboot-cleanup.service /etc/systemd/system/multi-user.target.wants/lapis-firstboot-cleanup.service
+
+systemctl reboot
+APPLY_EOF
 
 install -Dm755 /dev/stdin /usr/local/bin/lapis-firstboot-setup <<'SETUP_EOF'
 #!/bin/sh
@@ -99,28 +179,21 @@ set -eu
 TITLE="Fedora Lapis Setup"
 STATE_DIR=/var/lib/lapis-firstboot
 SENTINEL="$STATE_DIR/needs-setup"
-LOCK_FILE="$STATE_DIR/lock"
-AUTOSTART_FILE=/root/.config/autostart/lapis-firstboot-setup.desktop
+LOCK_FILE="${XDG_RUNTIME_DIR:-/tmp}/lapis-firstboot.lock"
 DEFAULT_HOSTNAME="lapis"
-DEFAULT_SHELL="/bin/bash"
 LAPIS_FIRSTBOOT_DM="$(cat /etc/lapis-firstboot-dm 2>/dev/null || printf '%s' gdm)"
 
 [ -f "$SENTINEL" ] || exit 0
 
-mkdir -p "$STATE_DIR"
 exec 9>"$LOCK_FILE"
 holding_lock=0
-abort_root_desktop() {
+abort_setup_desktop() {
     if [ "$holding_lock" != 1 ] || [ ! -f "$SENTINEL" ]; then
         return 0
     fi
-    case "$LAPIS_FIRSTBOOT_DM" in
-        plasmalogin) systemctl restart --no-block plasmalogin.service ;;
-        sddm) systemctl restart --no-block sddm.service ;;
-        gdm) systemctl restart --no-block gdm.service ;;
-    esac
+    sudo -n /usr/local/libexec/lapis-firstboot-apply --abort || true
 }
-trap abort_root_desktop EXIT
+trap abort_setup_desktop EXIT
 flock -n 9 || exit 0
 holding_lock=1
 
@@ -235,7 +308,10 @@ This first-boot setup will create your user account, set the hostname, and then 
     username="$(prompt_required_text 'Username:' '')" || { sleep 1; continue; }
     username="$(printf '%s' "$username" | tr '[:upper:]' '[:lower:]')"
     valid_username "$username" || { prompt_error "Invalid username."; continue; }
-    id "$username" >/dev/null 2>&1 && { prompt_error "User '$username' already exists."; continue; }
+    if [ "$username" = "root" ] || [ "$username" = "lapis-setup" ] || id "$username" >/dev/null 2>&1; then
+        prompt_error "User '$username' is reserved or already exists."
+        continue
+    fi
     hostname="$(prompt_required_text 'Hostname:' "$DEFAULT_HOSTNAME")" || { sleep 1; continue; }
     hostname="$(printf '%s' "$hostname" | tr '[:upper:]' '[:lower:]')"
     valid_hostname "$hostname" || { prompt_error "Invalid hostname."; continue; }
@@ -243,35 +319,21 @@ This first-boot setup will create your user account, set the hostname, and then 
     break
 done
 
-if [ -n "$fullname" ]; then
-    useradd -m -G wheel -s "$DEFAULT_SHELL" -c "$fullname" "$username"
-else
-    useradd -m -G wheel -s "$DEFAULT_SHELL" "$username"
-fi
-
-printf '%s:%s\n' "$username" "$password" | chpasswd
-passwd -l root
-printf '%s\n' "$hostname" > /etc/hostname
-cat > /etc/hosts <<HOSTS
-127.0.0.1 localhost
-::1 localhost
-127.0.1.1 $hostname.localdomain $hostname
-HOSTS
-
-case "$LAPIS_FIRSTBOOT_DM" in
-    plasmalogin) rm -f /etc/plasmalogin.conf.d/10-firstboot-autologin.conf /etc/plasmalogin.conf.d/05-default-session.conf ;;
-    sddm) rm -f /etc/sddm.conf.d/10-firstboot-autologin.conf ;;
-    gdm) rm -f /etc/gdm/custom.conf.d/10-firstboot-autologin.conf ;;
-esac
-rm -f "$AUTOSTART_FILE" "$SENTINEL"
 holding_lock=0
 trap - EXIT
 
 prompt_info "Setup complete.
 
-User '$username' was created, the hostname was set to '$hostname', and the system will now reboot." || true
-systemctl reboot
+User '$username' will be created, the hostname set to '$hostname', and the system will now reboot." || true
+
+printf '%s\n%s\n%s\n%s\n' "$username" "$fullname" "$hostname" "$password" | \
+    sudo -n /usr/local/libexec/lapis-firstboot-apply
 SETUP_EOF
+
+if ! id lapis-setup >/dev/null 2>&1; then
+    useradd -m -s /bin/bash -c "Lapis First Boot Setup" lapis-setup
+fi
+passwd -l lapis-setup
 
 case "$FIRSTBOOT_DM" in
     plasmalogin)
@@ -289,7 +351,7 @@ DefaultSession=$SESSION_NAME
 EOF
         cat > /etc/plasmalogin.conf.d/10-firstboot-autologin.conf <<EOF
 [Autologin]
-User=root
+User=lapis-setup
 Session=$SESSION_NAME
 Relogin=false
 EOF
@@ -305,7 +367,7 @@ EOF
         install -d /etc/sddm.conf.d
         cat > /etc/sddm.conf.d/10-firstboot-autologin.conf <<EOF
 [Autologin]
-User=root
+User=lapis-setup
 Session=$SESSION_NAME
 Relogin=false
 EOF
@@ -322,7 +384,7 @@ EOF
         cat > /etc/gdm/custom.conf.d/10-firstboot-autologin.conf <<EOF
 [daemon]
 AutomaticLoginEnable=True
-AutomaticLogin=root
+AutomaticLogin=lapis-setup
 DefaultSession=$SESSION_NAME
 EOF
         ;;
@@ -334,21 +396,28 @@ esac
 
 printf '%s\n' "$FIRSTBOOT_DM" > /etc/lapis-firstboot-dm
 
-install -Dm644 /dev/stdin /root/.config/autostart/lapis-firstboot-setup.desktop <<'EOF'
+install -d -m 755 /home/lapis-setup/.config/autostart
+chown lapis-setup:lapis-setup /home/lapis-setup/.config /home/lapis-setup/.config/autostart
+install -Dm644 /dev/stdin /home/lapis-setup/.config/autostart/lapis-firstboot-setup.desktop <<'EOF'
 [Desktop Entry]
 Type=Application
 Name=Fedora Lapis First Boot Setup
-Exec=sh -lc 'sleep 3; exec /usr/local/bin/lapis-firstboot-setup'
+Exec=sh -lc 'sleep 1; exec /usr/local/bin/lapis-firstboot-setup'
 NoDisplay=true
 EOF
 
 install -d /var/lib/lapis-firstboot
 : > /var/lib/lapis-firstboot/needs-setup
 
-echo 'root:root' | chpasswd
+passwd -l root
 
 install -d /etc/sudoers.d
 cat > /etc/sudoers.d/wheel <<'EOF'
 %wheel ALL=(ALL) ALL
 EOF
 chmod 440 /etc/sudoers.d/wheel
+
+cat > /etc/sudoers.d/99-lapis-firstboot <<'EOF'
+lapis-setup ALL=(root) NOPASSWD: /usr/local/libexec/lapis-firstboot-apply, /usr/local/libexec/lapis-firstboot-apply --abort
+EOF
+chmod 440 /etc/sudoers.d/99-lapis-firstboot

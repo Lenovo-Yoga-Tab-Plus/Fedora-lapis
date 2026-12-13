@@ -41,9 +41,21 @@ for src in "${TRACKED_REPO_FILES[@]}"; do
     cp -a "$src" "$REPO_URL_BACKUP/$(basename "$src")"
 done
 trap restore_tracked_repo_files EXIT
-sed -i "s|^baseurl=.*|baseurl=${LAPIS_REPO_URL}|" \
+if [[ ! "$LAPIS_REPO_URL" =~ ^(https?|file)://[^[:space:]]+$ ]]; then
+    echo "ERROR: Invalid LAPIS_REPO_URL: $LAPIS_REPO_URL" >&2
+    exit 1
+fi
+python3 - "$LAPIS_REPO_URL" \
     "$KATSU_DIR/repodir/lapis-pkgs.repo" \
-    "$KATSU_DIR/lapis-dnf-repo.sh"
+    "$KATSU_DIR/lapis-dnf-repo.sh" <<'PY'
+import pathlib, sys
+url = sys.argv[1]
+for arg in sys.argv[2:]:
+    p = pathlib.Path(arg)
+    lines = [f"baseurl={url}" if line.startswith("baseurl=") else line
+             for line in p.read_text().splitlines()]
+    p.write_text("\n".join(lines) + "\n")
+PY
 
 for variant in $VARIANTS; do
     YAML="$KATSU_DIR/lapis-${variant}.yaml"

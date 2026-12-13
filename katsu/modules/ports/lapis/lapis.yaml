@@ -4,8 +4,6 @@ dnf:
   releasever: 45
   exec: dnf5
   repodir: repodir/
-  options:
-    - --nogpgcheck
   packages:
     # Lapis kernel and firmware
     - kernel-lapis

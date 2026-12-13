@@ -462,9 +462,15 @@ current_slot() {
 }
 
 verify_checksums() {
-    if [ -f SHA256SUMS ]; then
-        sha256sum -c SHA256SUMS
+    if [ ! -f SHA256SUMS ]; then
+        if [ "${SKIP_SHA256:-0}" = 1 ]; then
+            echo "WARNING: SHA256SUMS missing; continuing because SKIP_SHA256=1." >&2
+            return 0
+        fi
+        echo "Refusing to flash: SHA256SUMS is missing (set SKIP_SHA256=1 to override)." >&2
+        exit 1
     fi
+    sha256sum -c SHA256SUMS
 }
 
 fastboot_var() {
@@ -639,9 +645,15 @@ current_slot() {
 }
 
 verify_checksums() {
-    if [ -f SHA256SUMS ]; then
-        sha256sum -c SHA256SUMS
+    if [ ! -f SHA256SUMS ]; then
+        if [ "${SKIP_SHA256:-0}" = 1 ]; then
+            echo "WARNING: SHA256SUMS missing; continuing because SKIP_SHA256=1." >&2
+            return 0
+        fi
+        echo "Refusing to flash: SHA256SUMS is missing (set SKIP_SHA256=1 to override)." >&2
+        exit 1
     fi
+    sha256sum -c SHA256SUMS
 }
 
 fastboot_var() {
