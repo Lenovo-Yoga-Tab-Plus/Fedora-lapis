@@ -2,27 +2,48 @@
 set -eux
 
 install -d /etc/yum.repos.d
-if [ -n "${LAPIS_REPO_GPGKEY:-}" ]; then
-    install -Dm644 /dev/stdin /etc/yum.repos.d/lapis-pkgs.repo <<EOF
+install -Dm644 /dev/stdin /etc/pki/rpm-gpg/RPM-GPG-KEY-lapis <<'KEY'
+-----BEGIN PGP PUBLIC KEY BLOCK-----
+
+mQINBGsgDnYBEADRocFdYTaF007Wo/F/aIAlNp32OxLbmnhzd+hRAfUGS8fAvRFe
+gRpvtKGTHx5kGrcPHCRoBbeCj59VtXFmdnRkgwCPIJhnOm6RVdJlPA9wvJb3PmAP
+eemwGBgVwNOELRPtyV84eYRpIyvmNj3/8e/YqNegfMMqleCanq5p10BExnfWhjRd
+eCfSAc60l8BMeOKuPz+KECuQT6nNiwStFnJZ9t/nBgMrSfRQX7J+fxl9Lry4Nn0A
+9rmu0dxmN4lDSN6Qfia0nLWPqYrH2vrv9bmEmA+vq1d+Yixd7v6QgENhUXzUTykW
+2eQdeZxDS27DX/IrAUTMPKtS5OBojrS24CCobRqOWRlicLqWAOAoFfhjAADu/l2E
+mrSbgyDbgVSlZqmnY/ICTuUcE1Yj2y4a6KjM6IeOe2TUMTTuhD2HUbwKnZhz0oba
+0b5KyXHBs7CNoSdZSKBtVwHChyGYnjFaZ1fu9bk8bT8USwLJGSANwwyrfsJh2TjV
+VRJs9R8Z9C7NeZgIXIMd65cyLOv/J/SkMU90vSN7B7fXymmpcbJcN0uH86wQGl9j
++MpQ78rmg8awAE7taJ+VOdJURY1A95jxx09bHhI0PV1xILuTYTr1RoJH4WtwEkz/
+BeKwQuW9LD0a/OBOCEKKWVnGBaFzNHcj14C6Gxtxu16c4+/0bq1PklX8UwARAQAB
+tCtMYXBpcyBQYWNrYWdlIFNpZ25pbmcgPHBhY2thZ2VzQGxhcGlzLnBhZ2U+iQJO
+BBMBCgA4FiEE6Mc5mWls9GJw8ND/y19XMVxHbeYFAmsgDnYCGwMFCwkIBwIGFQoJ
+CAsCBBYCAwECHgECF4AACgkQy19XMVxHbeZ1rw//VbuNCKqocqCf3ODQUXo7s3Ib
+pN1u6363svI8PAmbAZ4V/gkm02l6b4MGMnjJWhsgxWQq+ZOIG484B5r6ABArZuAT
+6+2md6p04c1syfmoIs2bnCWordsVBWegfg/uBYwMlbKX8PqIvGtdJ2XUFRP7JGKp
+2dTb+ISZLwPJvxbR/jnq3NlJg9qLplafAL7gClZiFZNc3H3En5T6cKvg4QifjV2X
+ABtUwfKk5ZLEV2ARQ2o8fbwC+TtMl9tm4Vv4uNLcXwN1Jhiy+UxamAitc5HHjK/q
+m5EfmfzHRBfxWAcH43RGwDBKJR2XSs0ExY1/8Yw+9jRT7tCjqnX1Lea5kYb4vZdZ
+bvAeGyhZjFGp6ElmR93wSoHzInJ7YDbmvv3RAxY4KV76x9U/dA54CvFI2jxDgRps
+jE3Rkqq5lnoDixiK7buDnmkSpk0JDNvEjtlF/BNg+0Uck2Z6gY19uX1qofEM+6pX
+LR2EADR/PnKkydVXXkpA7yoPi/y50kUSfbFwpmlb/UzCHh7ILtk266n7pta/hGx6
+/EZF6ZgXfOgjsv/Z6IX01qwrDMzrgP373CwB0H5d0RiMf0Ie9sAukNRydOJk+I8l
+QpoFyUr9XOkJZCJBzEIP5BOWqTFKEJQ1/UPO68K0rGa/fSRs9C+xzOZOKx6biUiL
+PtPxNTMiEpiIRwpPGaw=
+=Y3ll
+-----END PGP PUBLIC KEY BLOCK-----
+KEY
+rpm --import /etc/pki/rpm-gpg/RPM-GPG-KEY-lapis
+install -Dm644 /dev/stdin /etc/yum.repos.d/lapis-pkgs.repo <<EOF
 [lapis-pkgs]
 name=Lapis Packages for the Lenovo Yoga Tab Plus
 baseurl=https://lenovo-yoga-tab-plus.github.io/lapis-pkgs/repo/ultramarine/
 enabled=1
 gpgcheck=1
 repo_gpgcheck=1
-gpgkey=${LAPIS_REPO_GPGKEY}
+gpgkey=file:///etc/pki/rpm-gpg/RPM-GPG-KEY-lapis
 skip_if_unavailable=True
 EOF
-else
-    install -Dm644 /dev/stdin /etc/yum.repos.d/lapis-pkgs.repo <<'EOF'
-[lapis-pkgs]
-name=Lapis Packages for the Lenovo Yoga Tab Plus
-baseurl=https://lenovo-yoga-tab-plus.github.io/lapis-pkgs/repo/ultramarine/
-enabled=1
-gpgcheck=0
-skip_if_unavailable=True
-EOF
-fi
 
 # fedora-repos and terra-release install their own repo files after the
 # build repos. Keep qrtr and hexagonrpc available only from lapis-pkgs,

@@ -2,5 +2,7 @@
 name=Lapis Packages for the Lenovo Yoga Tab Plus
 baseurl=https://lenovo-yoga-tab-plus.github.io/lapis-pkgs/repo/ultramarine/
 enabled=1
-gpgcheck=0
+gpgcheck=1
+repo_gpgcheck=1
+gpgkey=file:///build/katsu/modules/ports/lapis/lapis.asc
 skip_if_unavailable=True
