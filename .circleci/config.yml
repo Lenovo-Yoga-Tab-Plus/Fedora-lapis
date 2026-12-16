@@ -21,6 +21,12 @@ jobs:
     steps:
       - checkout
       - run:
+          name: Exercise generated flash scripts without hardware
+          command: bash tests/flash.sh
+      - run:
+          name: Check pinned repository keys and package verification
+          command: bash tests/repository-keys.sh
+      - run:
           name: Show runner details
           command: |
             uname -a
