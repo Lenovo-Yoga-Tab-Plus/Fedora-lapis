@@ -408,18 +408,27 @@ set -euo pipefail
 cd "$(dirname "$0")"
 
 require_one_fastboot_device() {
-    local count
-    count=$(fastboot devices | awk 'NF { n++ } END { print n+0 }')
-    if [ "$count" -ne 1 ]; then
-        echo "Refusing to flash: expected one fastboot device, found ${count}." >&2
-        fastboot devices >&2 || true
+    local devices serial
+    devices=$(fastboot devices)
+    serial=$(awk '$2 == "fastboot" { print $1 }' <<< "$devices")
+    if [[ -z $serial || $serial == *[[:space:]]* || $serial == *'?'* ]]; then
+        echo "Expected one identifiable fastboot device." >&2
         exit 1
     fi
+    if [[ -n ${target_serial:-} && $target_serial != "$serial" ]]; then
+        echo "Fastboot device changed during preflight." >&2
+        exit 1
+    fi
+    target_serial=$serial
+}
+
+target_fastboot() {
+    fastboot -s "${target_serial:?missing fastboot serial}" "$@"
 }
 
 require_product_lapis() {
     local product
-    product=$(fastboot getvar product 2>&1 | awk '
+    product=$(target_fastboot getvar product 2>&1 | awk '
         {
             line=$0
             gsub(/\r/, "", line)
@@ -439,7 +448,7 @@ require_product_lapis() {
 
 current_slot() {
     local slot
-    slot=$(fastboot getvar current-slot 2>&1 | awk '
+    slot=$(target_fastboot getvar current-slot 2>&1 | awk '
         {
             line=$0
             gsub(/\r/, "", line)
@@ -475,7 +484,7 @@ verify_checksums() {
 
 fastboot_var() {
     local name="$1" line
-    line="$(fastboot getvar "$name" 2>&1 | tr -d '\r' | sed 's/^(bootloader) //' || true)"
+    line="$(target_fastboot getvar "$name" 2>&1 | tr -d '\r' | sed 's/^(bootloader) //' || true)"
     printf '%s\n' "$line" | awk -v name="$name" 'index($0, name ":") == 1 {
         val = substr($0, length(name) + 2)
         gsub(/[[:space:]]/, "", val)
@@ -570,16 +579,20 @@ if [ "$slot" = "b" ]; then
 fi
 refuse_boot_label_collision linuxboot
 verify_checksums
+require_partition_fits vbmeta_a vbmeta_stock.img
 require_partition_fits boot_a silicium.img
 require_partition_fits pstoredump fedora_esp.raw
 require_partition_fits lenovocust fedora_boot.raw
 require_partition_fits userdata fedora_rootfs.raw
-fastboot flash boot_a silicium.img
-fastboot flash pstoredump fedora_esp.raw
-fastboot flash lenovocust fedora_boot.raw
-fastboot flash userdata fedora_rootfs.raw
-fastboot erase dtbo_a
-fastboot --disable-verity --disable-verification flash vbmeta_a vbmeta_stock.img
+require_one_fastboot_device
+require_product_lapis
+[[ $(current_slot) == "$slot" ]] || { echo "Slot changed" >&2; exit 1; }
+target_fastboot flash boot_a silicium.img
+target_fastboot flash pstoredump fedora_esp.raw
+target_fastboot flash lenovocust fedora_boot.raw
+target_fastboot flash userdata fedora_rootfs.raw
+target_fastboot erase dtbo_a
+target_fastboot --disable-verity --disable-verification flash vbmeta_a vbmeta_stock.img
 FLASH
 chmod +x "$OUTPUT_DIR/flash.sh"
 
@@ -591,18 +604,27 @@ set -euo pipefail
 cd "$(dirname "$0")"
 
 require_one_fastboot_device() {
-    local count
-    count=$(fastboot devices | awk 'NF { n++ } END { print n+0 }')
-    if [ "$count" -ne 1 ]; then
-        echo "Refusing to flash: expected one fastboot device, found ${count}." >&2
-        fastboot devices >&2 || true
+    local devices serial
+    devices=$(fastboot devices)
+    serial=$(awk '$2 == "fastboot" { print $1 }' <<< "$devices")
+    if [[ -z $serial || $serial == *[[:space:]]* || $serial == *'?'* ]]; then
+        echo "Expected one identifiable fastboot device." >&2
         exit 1
     fi
+    if [[ -n ${target_serial:-} && $target_serial != "$serial" ]]; then
+        echo "Fastboot device changed during preflight." >&2
+        exit 1
+    fi
+    target_serial=$serial
+}
+
+target_fastboot() {
+    fastboot -s "${target_serial:?missing fastboot serial}" "$@"
 }
 
 require_product_lapis() {
     local product
-    product=$(fastboot getvar product 2>&1 | awk '
+    product=$(target_fastboot getvar product 2>&1 | awk '
         {
             line=$0
             gsub(/\r/, "", line)
@@ -622,7 +644,7 @@ require_product_lapis() {
 
 current_slot() {
     local slot
-    slot=$(fastboot getvar current-slot 2>&1 | awk '
+    slot=$(target_fastboot getvar current-slot 2>&1 | awk '
         {
             line=$0
             gsub(/\r/, "", line)
@@ -658,7 +680,7 @@ verify_checksums() {
 
 fastboot_var() {
     local name="$1" line
-    line="$(fastboot getvar "$name" 2>&1 | tr -d '\r' | sed 's/^(bootloader) //' || true)"
+    line="$(target_fastboot getvar "$name" 2>&1 | tr -d '\r' | sed 's/^(bootloader) //' || true)"
     printf '%s\n' "$line" | awk -v name="$name" 'index($0, name ":") == 1 {
         val = substr($0, length(name) + 2)
         gsub(/[[:space:]]/, "", val)
@@ -747,16 +769,20 @@ if [ "$slot" = "b" ]; then
     echo "current-slot is b. userdata is not written."
 fi
 verify_checksums
+require_partition_fits vbmeta_a vbmeta_stock.img
 require_partition_fits boot_a silicium.img
 require_partition_fits pstoredump fedora_esp_multiboot.raw
 require_partition_fits linuxboot fedora_linuxboot.raw
 require_partition_fits "$ROOT_PART" fedora_rootfs.raw
-fastboot flash boot_a silicium.img
-fastboot flash pstoredump fedora_esp_multiboot.raw
-fastboot flash linuxboot fedora_linuxboot.raw
-fastboot flash "$ROOT_PART" fedora_rootfs.raw
-fastboot erase dtbo_a
-fastboot --disable-verity --disable-verification flash vbmeta_a vbmeta_stock.img
+require_one_fastboot_device
+require_product_lapis
+[[ $(current_slot) == "$slot" ]] || { echo "Slot changed" >&2; exit 1; }
+target_fastboot flash boot_a silicium.img
+target_fastboot flash pstoredump fedora_esp_multiboot.raw
+target_fastboot flash linuxboot fedora_linuxboot.raw
+target_fastboot flash "$ROOT_PART" fedora_rootfs.raw
+target_fastboot erase dtbo_a
+target_fastboot --disable-verity --disable-verification flash vbmeta_a vbmeta_stock.img
 MFLASH
 chmod +x "$OUTPUT_DIR/flash-multiboot.sh"
 
