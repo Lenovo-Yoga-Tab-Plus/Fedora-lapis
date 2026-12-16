@@ -21,7 +21,7 @@ echo
 # The repo URL is baked into files Katsu reads. Edit a copy of those
 # bytes and put the tracked files back before this script exits.
 TRACKED_REPO_FILES=(
-    "$KATSU_DIR/repodir/lapis-pkgs.repo"
+    "$KATSU_DIR"/repodir/*.repo
     "$KATSU_DIR/lapis-dnf-repo.sh"
 )
 REPO_URL_BACKUP=$(mktemp -d)
@@ -43,17 +43,19 @@ if [[ ! "$LAPIS_REPO_URL" =~ ^(https?|file)://[^[:space:]]+$ ]]; then
     echo "ERROR: Invalid LAPIS_REPO_URL: $LAPIS_REPO_URL" >&2
     exit 1
 fi
-python3 - "$LAPIS_REPO_URL" \
-    "$KATSU_DIR/repodir/lapis-pkgs.repo" \
-    "$KATSU_DIR/lapis-dnf-repo.sh" <<'PY'
+# Local Katsu runs outside the CI container. Point pinned keys at this checkout.
+python3 - "$LAPIS_REPO_URL" "$KATSU_DIR" "${TRACKED_REPO_FILES[@]}" <<'PYTHON'
 import pathlib, sys
-url = sys.argv[1]
-for arg in sys.argv[2:]:
+url, root = sys.argv[1:3]
+for arg in sys.argv[3:]:
     p = pathlib.Path(arg)
-    lines = [f"baseurl={url}" if line.startswith("baseurl=") else line
-             for line in p.read_text().splitlines()]
-    p.write_text("\n".join(lines) + "\n")
-PY
+    text = p.read_text()
+    if p.name in ("lapis-pkgs.repo", "lapis-dnf-repo.sh"):
+        text = "".join(f"baseurl={url}\n" if line.startswith("baseurl=") else line
+                       for line in text.splitlines(keepends=True))
+    p.write_text(text.replace("file:///build/katsu/modules/ports/lapis/",
+                              pathlib.Path(root).as_uri() + "/"))
+PYTHON
 
 for variant in $VARIANTS; do
     YAML="$KATSU_DIR/lapis-${variant}.yaml"
