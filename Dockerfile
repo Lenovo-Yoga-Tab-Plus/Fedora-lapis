@@ -9,7 +9,10 @@ RUN dnf install -y \
     android-tools \
     && dnf clean all
 
-RUN dnf install -y --nogpgcheck \
+COPY katsu/modules/ports/lapis/terra45.asc /etc/pki/rpm-gpg/lapis-terra45.asc
+RUN dnf install -y \
+    --setopt=terra.gpgcheck=1 --setopt=terra.repo_gpgcheck=1 \
+    --setopt=terra.gpgkey=file:///etc/pki/rpm-gpg/lapis-terra45.asc \
     --repofrompath 'terra,https://repos.fyralabs.com/terra45' \
     terra-release terra-gpg-keys && \
     dnf install -y katsu && \

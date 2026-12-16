@@ -4,6 +4,7 @@ metalink=https://mirrors.rpmfusion.org/metalink?repo=free-fedora-updates-release
 enabled=1
 enabled_metadata=1
 type=rpm-md
-gpgcheck=0
+gpgcheck=1
+gpgkey=file:///build/katsu/modules/ports/lapis/rpmfusion-free.asc
 repo_gpgcheck=0
 excludepkgs=qrtr hexagonrpc libcamera* kernel*

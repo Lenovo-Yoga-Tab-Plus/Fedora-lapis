@@ -6,7 +6,8 @@ countme=1
 metadata_expire=7d
 repo_gpgcheck=0
 type=rpm
-gpgcheck=0
+gpgcheck=1
+gpgkey=file:///etc/pki/rpm-gpg/RPM-GPG-KEY-fedora-$releasever-primary
 skip_if_unavailable=False
 # Fedora's qrtr 1.2 dropped qrtr-ns. Terra's hexagonrpc waits for a
 # firmware loader this image does not have. The lapis builds stay.
