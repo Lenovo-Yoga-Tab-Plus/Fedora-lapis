@@ -94,6 +94,23 @@ assert_file /usr/share/glib-2.0/schemas/zz-lapis-extensions.gschema.override
 assert_file /usr/share/glib-2.0/schemas/99-lapis-sensors.gschema.override
 assert_file /usr/share/wireplumber/wireplumber.conf.d/50-lapis-libcamera-only.conf
 
+# Check the installed audio stack on both desktops.
+for file in \
+    /usr/lib64/lapis/pipewire-0.3/libpipewire-module-protocol-pulse.so \
+    /usr/lib/systemd/user/pipewire-pulse.service.d/60-lapis.conf \
+    /usr/share/wireplumber/scripts/monitors/lapis-alsa.lua \
+    /usr/share/wireplumber/wireplumber.conf.d/lapis-audio.conf; do
+    if [ ! -s "$file" ]; then
+        echo "Missing Lapis audio file $file" >&2
+        exit 1
+    fi
+done
+if [ -e "/usr/lib/systemd/user/org.gnome.Shell@.service.d/20-lapis-audio.conf" ] ||
+    [ "$(readlink "/etc/systemd/user/org.gnome.Shell-disable-extensions.service" || true)" = /dev/null ]; then
+    echo "Obsolete GNOME session overrides are present" >&2
+    exit 1
+fi
+
 rpm -q pipewire-plugin-libcamera >/dev/null || {
     echo "pipewire-plugin-libcamera is not installed" >&2
     exit 1
