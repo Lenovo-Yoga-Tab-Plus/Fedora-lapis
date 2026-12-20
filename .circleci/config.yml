@@ -27,6 +27,9 @@ jobs:
           name: Check pinned repository keys and package verification
           command: bash tests/repository-keys.sh
       - run:
+          name: Test Terra metadata verification and refresh
+          command: python3 tests/terra.py
+      - run:
           name: Show runner details
           command: |
             uname -a

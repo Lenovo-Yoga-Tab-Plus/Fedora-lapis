@@ -69,7 +69,8 @@ for variant in $VARIANTS; do
 
     echo "=== Phase 1: Build Katsu image ($variant) ==="
     rm -rf "$REPO_ROOT/katsu-work"
-    katsu -o disk-image "$YAML"
+    python3 "$REPO_ROOT/scripts/with-terra.py" "$KATSU_DIR/terra45.asc" \
+        katsu -o disk-image "$YAML"
 
     if [ ! -f "$KATSU_IMAGE" ]; then
         echo "ERROR: Katsu image not found at $KATSU_IMAGE"

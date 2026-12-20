@@ -3,19 +3,20 @@ FROM fedora:45
 RUN dnf install -y \
     git wget rsync zip unzip \
     e2fsprogs dosfstools mtools util-linux \
-    python3 tar xz \
+    python3 gnupg2 tar xz \
     dracut grub2-tools grub2-efi-aa64 grub2-efi-aa64-modules \
     shim-aa64 efibootmgr \
     android-tools \
     && dnf clean all
 
 COPY katsu/modules/ports/lapis/terra45.asc /etc/pki/rpm-gpg/lapis-terra45.asc
-RUN dnf install -y \
+COPY scripts/with-terra.py /usr/local/lib/with-terra.py
+RUN python3 /usr/local/lib/with-terra.py /etc/pki/rpm-gpg/lapis-terra45.asc \
+    dnf install -y \
     --setopt=terra.gpgcheck=1 --setopt=terra.repo_gpgcheck=1 \
     --setopt=terra.gpgkey=file:///etc/pki/rpm-gpg/lapis-terra45.asc \
-    --repofrompath 'terra,https://repos.fyralabs.com/terra45' \
-    terra-release terra-gpg-keys && \
-    dnf install -y katsu && \
+    --repofrompath 'terra,{terra}' \
+    terra-release terra-gpg-keys katsu && \
     dnf clean all
 
 WORKDIR /build

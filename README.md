@@ -49,6 +49,10 @@ make image
 
 `make image` builds both desktops. The builder container is Fedora 45 and installs Katsu from Terra.
 
+The build uses the Fedora 45 public key from [Fedora's key bundle](https://fedoraproject.org/fedora.gpg) in the checkout so DNF can verify packages before the target has installed its own keys. Run `bash tests/repository-keys.sh` to check the pinned fingerprints.
+
+Terra's cache can serve different revisions of the repository index and its signature. For each build, `scripts/with-terra.py` fetches both with cache revalidation and verifies them together. It serves that pair on loopback for the lifetime of the command and redirects package and metadata requests to Terra over HTTPS. DNF still verifies the index and RPM signatures. Local builds require Python 3, `gpg` and `gpgv`. Run `python3 tests/terra.py` for the offline mismatch and retry tests.
+
 ## First boot
 
 GNOME runs `gnome-initial-setup` with the root account locked. Plasma signs in as root once, password `root`, so the create-user dialog can run. That dialog locks root after the account exists. Cancelling it brings the dialog back instead of leaving the root desktop. Hostname is `lapis`. After the first successful boot, `mark-boot-successful.service` marks slot A successful.
