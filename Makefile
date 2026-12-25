@@ -2,9 +2,10 @@
 #
 # Usage:
 #   make builder          Build the Docker builder image
-#   make image            Build the GNOME and Plasma disk images
+#   make image            Build the GNOME, Plasma, and Cutefish disk images
 #   make gnome            Build the GNOME disk image
 #   make plasma           Build the Plasma disk image
+#   make cutefish         Build the Cutefish disk image
 #   make clean            Remove generated images
 
 SHELL := /bin/bash
@@ -21,16 +22,17 @@ DOCKER_RUN := docker run --rm --privileged \
 	-e LAPIS_REPO_URL="$(LAPIS_REPO_URL)" \
 	$(BUILDER_IMAGE)
 
-.PHONY: help builder image gnome plasma clean check-docker
+.PHONY: help builder image gnome plasma cutefish clean check-docker
 
 help:
 	@echo "Fedora lapis image builder"
 	@echo
 	@echo "Targets:"
 	@echo "  builder   Build the Docker builder image"
-	@echo "  image     Build the GNOME and Plasma disk images"
+	@echo "  image     Build the GNOME, Plasma, and Cutefish disk images"
 	@echo "  gnome     Build the GNOME disk image"
 	@echo "  plasma    Build the Plasma disk image"
+	@echo "  cutefish  Build the Cutefish disk image"
 	@echo "  clean     Remove generated images"
 	@echo
 	@echo "Environment variables:"
@@ -65,6 +67,15 @@ plasma: builder $(OUTPUT_DIR)
 		-e BUILD_GIT_REV="$(BUILD_GIT_REV)" \
 		-e LAPIS_REPO_URL="$(LAPIS_REPO_URL)" \
 		-e BUILD_VARIANTS=plasma \
+		$(BUILDER_IMAGE)
+
+cutefish: builder $(OUTPUT_DIR)
+	docker run --rm --privileged \
+		-v "$(CURDIR)/$(OUTPUT_DIR):/build/output" \
+		-v /dev:/dev \
+		-e BUILD_GIT_REV="$(BUILD_GIT_REV)" \
+		-e LAPIS_REPO_URL="$(LAPIS_REPO_URL)" \
+		-e BUILD_VARIANTS=cutefish \
 		$(BUILDER_IMAGE)
 
 clean:

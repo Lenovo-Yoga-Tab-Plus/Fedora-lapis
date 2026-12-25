@@ -8,7 +8,7 @@ if [ -z "${LAPIS_REPO_URL:-}" ]; then
     LAPIS_REPO_URL="https://lenovo-yoga-tab-plus.github.io/lapis-pkgs/repo/ultramarine/"
 fi
 
-VARIANTS="${1:-gnome plasma}"
+VARIANTS="${1:-gnome plasma cutefish}"
 
 echo "=============================================="
 echo " Fedora for Lenovo Yoga Tab Plus (lapis)"

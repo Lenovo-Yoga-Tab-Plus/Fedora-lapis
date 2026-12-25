@@ -7,13 +7,16 @@ parameters:
   build_plasma:
     type: boolean
     default: true
+  build_cutefish:
+    type: boolean
+    default: true
 
 jobs:
   build_image:
     parameters:
       variant:
         type: enum
-        enum: ["plasma", "gnome"]
+        enum: ["plasma", "gnome", "cutefish"]
     machine:
       image: ubuntu-2204:current
     resource_class: arm.large
@@ -80,3 +83,9 @@ workflows:
       - build_image:
           name: build_gnome
           variant: gnome
+  build_cutefish:
+    when: << pipeline.parameters.build_cutefish >>
+    jobs:
+      - build_image:
+          name: build_cutefish
+          variant: cutefish

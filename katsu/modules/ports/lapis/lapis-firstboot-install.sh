@@ -84,10 +84,11 @@ EOF
 }
 
 # GNOME: native gnome-initial-setup via GDM (same as openSUSE-lapis).
-# Root stays locked on every variant. Plasma autologins an unprivileged
-# temporary setup account (lapis-setup) whose sole privilege is a scoped
-# root helper that creates the real account, removes lapis-setup, and reboots.
-if [ "$FIRSTBOOT_DM" = gdm ]; then
+# Root stays locked on every variant. Plasma and Cutefish autologin an
+# unprivileged temporary setup account (lapis-setup) whose sole privilege is a
+# scoped root helper that creates the real account, removes lapis-setup, and
+# reboots.
+if [ "$FIRSTBOOT_DM" = gdm ] && rpm -q gnome-initial-setup &>/dev/null; then
     enable_gnome_initial_setup
     exit 0
 fi
@@ -374,6 +375,7 @@ EOF
         ;;
     gdm)
         SESSION_FILE="$(first_existing_file \
+            /usr/share/wayland-sessions/cutefish-wayland.desktop \
             /usr/share/wayland-sessions/gnome.desktop \
             /usr/share/xsessions/gnome.desktop \
             /usr/share/xsessions/gnome-xorg.desktop \
