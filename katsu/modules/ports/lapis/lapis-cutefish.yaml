@@ -103,6 +103,7 @@ dnf:
     # CutefishOS Wayland desktop + GDM login manager
     - cutefish-desktop
     - gdm
+    - gnome-software
     - zenity
     - firefox
     - google-noto-sans-fonts
