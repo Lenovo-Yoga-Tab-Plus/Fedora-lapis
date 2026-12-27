@@ -7,6 +7,7 @@ import sys
 import tempfile
 import threading
 import time
+from urllib.parse import quote, urlsplit
 from urllib.request import Request, urlopen
 
 BASE = "https://repos.fyralabs.com/terra45"
@@ -35,11 +36,16 @@ def snapshot(directory, key):
 
 class TerraHandler(BaseHTTPRequestHandler):
     def do_GET(self):
-        data = self.server.snapshot.get(self.path)
+        raw_path = urlsplit(self.path).path
+        if any(ord(ch) < 0x20 or ord(ch) == 0x7f for ch in raw_path):
+            self.send_error(400)
+            return
+        data = self.server.snapshot.get(raw_path)
         if data is None:
             # DNF follows HTTPS for checksum-named metadata and signed RPMs.
+            safe_path = quote(raw_path.lstrip("/"), safe="/-_.~+:@%").replace("\r", "").replace("\n", "")
             self.send_response(302)
-            self.send_header("Location", BASE + "/" + self.path.lstrip("/"))
+            self.send_header("Location", f"{BASE}/{safe_path}")
             self.end_headers()
             return
         self.send_response(200)
