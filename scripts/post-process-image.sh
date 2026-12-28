@@ -471,15 +471,18 @@ current_slot() {
 }
 
 verify_checksums() {
-    if [ ! -f SHA256SUMS ]; then
-        if [ "${SKIP_SHA256:-0}" = 1 ]; then
-            echo "WARNING: SHA256SUMS missing; continuing because SKIP_SHA256=1." >&2
-            return 0
+    local image
+    for image in "$@"; do
+        if ! awk -v file="$image" '
+            length($1) == 64 && $1 ~ /^[[:xdigit:]]+$/ &&
+            (substr($0,65) == "  " file || substr($0,65) == " *" file) { count++ }
+            END { exit count != 1 }
+        ' SHA256SUMS; then
+            echo "Expected exactly one SHA256SUMS entry for $image" >&2
+            exit 1
         fi
-        echo "Refusing to flash: SHA256SUMS is missing (set SKIP_SHA256=1 to override)." >&2
-        exit 1
-    fi
-    sha256sum -c SHA256SUMS
+    done
+    sha256sum --strict -c SHA256SUMS
 }
 
 fastboot_var() {
@@ -578,7 +581,7 @@ if [ "$slot" = "b" ]; then
     exit 1
 fi
 refuse_boot_label_collision linuxboot
-verify_checksums
+verify_checksums silicium.img vbmeta_stock.img fedora_esp.raw fedora_boot.raw fedora_rootfs.raw
 require_partition_fits vbmeta_a vbmeta_stock.img
 require_partition_fits boot_a silicium.img
 require_partition_fits pstoredump fedora_esp.raw
@@ -667,15 +670,18 @@ current_slot() {
 }
 
 verify_checksums() {
-    if [ ! -f SHA256SUMS ]; then
-        if [ "${SKIP_SHA256:-0}" = 1 ]; then
-            echo "WARNING: SHA256SUMS missing; continuing because SKIP_SHA256=1." >&2
-            return 0
+    local image
+    for image in "$@"; do
+        if ! awk -v file="$image" '
+            length($1) == 64 && $1 ~ /^[[:xdigit:]]+$/ &&
+            (substr($0,65) == "  " file || substr($0,65) == " *" file) { count++ }
+            END { exit count != 1 }
+        ' SHA256SUMS; then
+            echo "Expected exactly one SHA256SUMS entry for $image" >&2
+            exit 1
         fi
-        echo "Refusing to flash: SHA256SUMS is missing (set SKIP_SHA256=1 to override)." >&2
-        exit 1
-    fi
-    sha256sum -c SHA256SUMS
+    done
+    sha256sum --strict -c SHA256SUMS
 }
 
 fastboot_var() {
@@ -768,7 +774,7 @@ slot=$(current_slot) || exit 1
 if [ "$slot" = "b" ]; then
     echo "current-slot is b. userdata is not written."
 fi
-verify_checksums
+verify_checksums silicium.img vbmeta_stock.img fedora_esp_multiboot.raw fedora_linuxboot.raw fedora_rootfs.raw
 require_partition_fits vbmeta_a vbmeta_stock.img
 require_partition_fits boot_a silicium.img
 require_partition_fits pstoredump fedora_esp_multiboot.raw

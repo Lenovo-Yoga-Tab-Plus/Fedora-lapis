@@ -43,6 +43,26 @@ sha256sum *.raw *.img > SHA256SUMS
 for script in flash.sh flash-multiboot.sh; do
     answers=$'yes\nlinuxboot'
     [[ $script != flash-multiboot.sh ]] || answers=$'linuxroot\nyes'
+    scenario=valid
+    partitions=(fedora_esp.raw fedora_boot.raw)
+    if [[ $script == flash-multiboot.sh ]]; then
+        partitions=(fedora_esp_multiboot.raw fedora_linuxboot.raw)
+    fi
+    for image in silicium.img vbmeta_stock.img fedora_rootfs.raw "${partitions[@]}"; do
+        for fault in missing duplicate; do
+            rm -f writes
+            sha256sum *.raw *.img | awk -v image="$image" -v fault="$fault" '
+                $2 != image { print }
+                $2 == image && fault == "duplicate" { print; print }
+            ' > SHA256SUMS
+            if bash "$script" <<< "$answers" >log 2>&1 || [[ -e writes ]]; then
+                echo "$script accepted $fault checksum for $image" >&2
+                exit 1
+            fi
+            grep -Fq "entry for $image" log
+        done
+    done
+    sha256sum *.raw *.img > SHA256SUMS
     for scenario in swap missing slot valid; do
         rm -f seen checked writes unpinned
         if bash "$script" <<< "$answers" >log 2>&1; then
